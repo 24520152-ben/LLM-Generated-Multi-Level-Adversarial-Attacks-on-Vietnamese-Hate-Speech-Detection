@@ -120,11 +120,17 @@ classifier-specific, so the sampled source IDs can differ between classifiers.
 This reruns the validation experiments with the new generator; it does not attack
 test. Existing results below describe the earlier Qwen3-8B run, not this rerun.
 
-The default grid uses beam widths **1, 3, 5**, **Q=1–25 in steps of 1**, and
-**G=5–25 in steps of 5** (`query_budgets` and `generation_budgets`). Each
-example/mode/beam combination runs **once up to Q=25 and G=25**; its history
-provides all 125 Q/G snapshots without repeating generation or scoring.
+The default grid uses beam widths **1, 3, 5**, **Q=1–90 in steps of 1**, and
+**G=5–90 in steps of 5** (`query_budgets` and `generation_budgets`). Each
+example/mode/beam combination runs **once up to Q=90 and G=90**, with
+**at most two expansion rounds** (`max_rounds=2`); its history provides all
+1,620 Q/G snapshots without repeating generation or scoring. Results aggregate
+to 19,440 rows per classifier, with the same two CSV schemas.
 There are **360 searches per classifier** (30 sources × 4 modes × 3 beam widths).
+For two rounds, MIX needs at most 30/60/90 slots at beam 1/3/5; standalone
+C/W/S need 10/20/30. Q=G=90 leaves enough budget for all available parents in
+both rounds. A round without usable children still stops early. Parent-first
+expansion and the existing cache policy are unchanged.
 Proposal order, per-call seeds, and prompts do not depend on lower checkpoints.
 Eligibility scoring is a separate
 preparation step, outside the attack query budget. A batch of five candidates
@@ -134,15 +140,16 @@ The maximum of `generation_budgets` caps requested generation slots, shared
 across all parents and, in MIX, all three generation modes. Each call consumes
 its requested number of candidates before filtering, even for duplicates,
 rejected candidates, missing entries or malformed responses. With five slots
-per call, G=25 permits at most **5 generation requests per search**, including
+per call, G=90 permits at most **18 generation requests per search**, including
 cache hits. Intermediate G values
 must be multiples of `candidates_per_call` so that their prefixes keep identical
 generation requests. Only the largest G may end with a partial call, requesting
 its remaining slots. Extra outputs are recorded as `extra` and
 are not scored; this cap limits requested slots rather than guaranteeing how
 many strings the LLM actually returns. Search ends when either budget is used
-up or a round produces no new scored candidate. The generation cap is a pilot
-cost-control choice, not a value established by prior papers. Rejected-output
+up, two rounds have completed, or a round produces no new scored candidate.
+The generation and round caps are project
+cost-control choices rather than settings established by prior papers. Rejected-output
 audit rows describe the full trajectory. The console summarizes only the largest
 Q/G pair for each mode/beam; all budget pairs are available in the result CSV.
 
@@ -310,7 +317,9 @@ The query-budget landmarks 10/50/100 and width 5 follow
 The denser Q/G checkpoints, widths 1/3, five candidates per call, and the per-step
 edit/span limits are pilot choices.
 Sampling follows [Qwen3-14B non-thinking guidance](https://huggingface.co/Qwen/Qwen3-14B).
-The rerun's Q/G maximum of 25 and ten sources per label are project choices.
+The rerun's Q/G maximum of 90, two-round limit, and ten sources per label are
+project choices. Existing Kaggle checkouts are updated with `git pull --ff-only`
+before dependency synchronization; push local changes before rerunning a notebook.
 
 Local CPU-only search checks live in the ignored `tests/` directory. If available, run:
 

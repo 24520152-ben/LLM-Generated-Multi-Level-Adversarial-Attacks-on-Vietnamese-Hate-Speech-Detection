@@ -36,7 +36,7 @@ def beam_search(
     mode: str,
     beam_width: int,
 ) -> tuple[list[dict], list[dict]]:
-    """Search once and read each Q/G result from the same trajectory.
+    """Search up to max_rounds and read Q/G results from the same trajectory.
 
     Args:
         example: Correctly classified source example.
@@ -66,7 +66,12 @@ def beam_search(
     max_queries = max(config.query_budgets)
     max_slots = max(config.generation_budgets)
     started = perf_counter()
-    while beam and queries < max_queries and slots_used < max_slots:
+    while (
+        beam
+        and round_id < config.max_rounds
+        and queries < max_queries
+        and slots_used < max_slots
+    ):
         children = []
         # Rotate MIX's starting mode across examples and rounds, independent of Q.
         modes = [mode] if mode != "MIX" else ["C", "W", "S"]

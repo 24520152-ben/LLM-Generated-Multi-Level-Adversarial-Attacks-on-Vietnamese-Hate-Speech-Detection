@@ -85,7 +85,10 @@ def run_pilot(config: AttackConfig) -> Path:
     rng.shuffle(sample)
     counts = {LABELS[label]: len(rows) for label, rows in eligible.items()}
     print(
-        f"Attack validation: {len(sample)} rows; eligible counts: {counts}", flush=True
+        f"Attack validation: {len(sample)} rows; "
+        f"Q≤{max(config.query_budgets)}, G≤{max(config.generation_budgets)}, "
+        f"rounds≤{config.max_rounds}; eligible counts: {counts}",
+        flush=True,
     )
     generator = CandidateGenerator(config, token=token)
     output_dir = (

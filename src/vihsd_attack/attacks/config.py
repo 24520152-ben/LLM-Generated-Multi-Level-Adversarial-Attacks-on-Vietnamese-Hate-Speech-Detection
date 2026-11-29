@@ -13,10 +13,11 @@ class AttackConfig:
     llm_revision: str | None = None
     llm_device: str = "cuda:0"
     classifier_device: str = "cuda:1"
-    query_budgets: tuple[int, ...] = tuple(range(1, 26))
-    generation_budgets: tuple[int, ...] = tuple(range(5, 26, 5))
+    query_budgets: tuple[int, ...] = tuple(range(1, 91))
+    generation_budgets: tuple[int, ...] = tuple(range(5, 91, 5))
     beam_widths: tuple[int, ...] = (1, 3, 5)
     modes: tuple[str, ...] = ("C", "W", "S", "MIX")
+    max_rounds: int = 2
     sample_per_label: int = 10
     seed: int = 42
     candidates_per_call: int = 5
@@ -50,6 +51,7 @@ class AttackConfig:
         ):
             raise ValueError("modes must contain distinct C, W, S, or MIX values")
         for name in (
+            "max_rounds",
             "sample_per_label",
             "candidates_per_call",
             "max_new_tokens",
