@@ -1,10 +1,12 @@
 # ViHSD Baselines and Adversarial Attacks
 
-[Research proposal](project_proposal.md) — updated 29 November 2026.
-Four clean baselines have completed one run each (seed 42). Validation attack
-pilot outputs and three-LLM judge results are available for all four classifiers.
-The current version uses LLM-judged validity; human review and judge-model upgrades
-are deferred to a later version.
+[Research proposal](project_proposal.md) — updated 30 November 2026.
+Four clean baselines have completed one run each (seed 42). The new validation
+attacks use **Qwen3-14B NF4 4-bit**, 30 sources per classifier, Q/G up to 90 and
+at most two rounds. All four runs have finished; their prediction flips are
+**not yet judged**. The existing three-LLM judge files belong to the separate,
+earlier Qwen3-8B pilot. No human annotation or adversarial test evaluation has
+been completed.
 
 ## Baseline results
 
@@ -24,6 +26,47 @@ Full validation/test results are recorded in
 by Git. These are single-seed clean scores, without confidence intervals; they do
 not measure adversarial robustness. ViSoBERT is a suggested starting target because it
 has the highest validation macro-F1 in these runs.
+
+## Latest validation results
+
+At Q=90, G=90 and beam=5, each cell counts sources with at least one prediction
+flip out of 30 correctly classified validation sources. These are automatic,
+untargeted flips, pending meaning/label/mode validation.
+
+| Classifier | C | W | S | MIX |
+|---|---:|---:|---:|---:|
+| SVM | 8/30 | 12/30 | 10/30 | 18/30 |
+| PhoBERT | 13/30 | 10/30 | 11/30 | 15/30 |
+| ViSoBERT | 8/30 | 10/30 | 7/30 | 15/30 |
+| XLM-R | 9/30 | 5/30 | 13/30 | 19/30 |
+
+Each model completed **360 searches** and produced **19,440 aggregate Q/G rows**.
+The four runs contain 108 distinct source IDs; no source belongs to all four
+30-source samples, so these ASRs do not establish a robustness ranking across
+classifiers. All searches with usable first-round candidates completed their
+second-round parent expansions; 87/1,440 searches stopped with no first-round
+children. No search reached Q=90.
+
+| Classifier | Attack progress duration | Actual LLM calls | Distinct flipping paths |
+|---|---:|---:|---:|
+| SVM | 2:56:11 | 939 | 601 |
+| PhoBERT | 3:45:48 | 972 | 693 |
+| ViSoBERT | 3:28:18 | 966 | 700 |
+| XLM-R | 3:54:01 | 928 | 579 |
+
+After deduplication across classifiers: **2,307 source/variant pairs and 2,356
+edit paths** from 62 source IDs. Every path still needs judging. The old pilot's
+172 accepted paths are not validation results for this new pool.
+
+Q=55/G=80 preserves all 48 full-budget source-level flip counts on these samples,
+but removes 253 distinct flipping paths. This is a retrospective observation,
+not the selected test configuration. Keep pool diversity and validity alongside
+ASR when selecting hyperparameters.
+
+The local detailed report is [validation_report.md](artifacts/attacks/validation_report.md).
+The Vietnamese ACL-style draft is [main.tex](artifacts/paper/main.tex), with
+[references.bib](artifacts/paper/references.bib) and a built
+[main.pdf](artifacts/paper/main.pdf). Artifacts remain local and ignored by Git.
 
 ## Run on Kaggle
 
@@ -118,7 +161,8 @@ Each notebook samples **10 correctly classified validation examples per label**
 (30 per classifier) with seed 42, shared across its modes and beam widths. Eligibility is
 classifier-specific, so the sampled source IDs can differ between classifiers.
 This reruns the validation experiments with the new generator; it does not attack
-test. Existing results below describe the earlier Qwen3-8B run, not this rerun.
+test. The latest-results section describes this 14B rerun; the judge-results section
+explicitly refers to the earlier 8B pilot.
 
 The default grid uses beam widths **1, 3, 5**, **Q=1–90 in steps of 1**, and
 **G=5–90 in steps of 5** (`query_budgets` and `generation_budgets`). Each
@@ -285,8 +329,8 @@ replaces its two CSV files at the same paths:
   largest Q/G pair. Costs from different budget rows must not be added together:
   they describe overlapping prefixes of the same searches. The file is refreshed
   after each completed search, with `samples` showing its current denominator.
-  The rerun grid has 1,500 aggregate rows per model. The earlier Q/G=100 grid
-  produced 24,000 rows per model. All four existing model outputs were converted without
+  The rerun grid has 19,440 aggregate rows per model. The earlier Q/G=100 grid
+  produced 24,000 rows per model. The earlier pilot outputs were converted without
   rerunning inference; generation positions were recovered from five-slot call
   boundaries and checked against the original Q/G snapshots.
 
@@ -306,9 +350,10 @@ retained when no valid successful variant exists. These are construction and
 evaluation rules. LLM judging has run on the pilot; final dataset export is not
 implemented yet, and human review is deferred.
 
-Current pilot CSVs for all four classifiers include request-cache accounting.
+The latest 14B CSVs for all four classifiers include request-cache accounting.
 Earlier uncached outputs used a different prompt and are not a controlled timing
-comparison. Current results are reported as LLM-judged ASR, without human-validation claims.
+comparison. The 14B results are raw flips pending judge; only the separate 8B pilot has
+LLM-judged results, without human-validation claims.
 Keep the notebook options and source revision with the experiment when reporting
 results. Choose the shared configuration on validation before attacking test.
 
@@ -333,22 +378,28 @@ Only **prediction-flipping** candidates enter this stage. Prepare the portable
 input file locally after downloading the four attack outputs:
 
 ```bash
-PYTHONPATH=src uv run python -c 'from vihsd_attack.judges.data import prepare_inputs; prepare_inputs("artifacts/attacks")'
+PYTHONPATH=src uv run python -c 'from vihsd_attack.judges.data import prepare_inputs; prepare_inputs("artifacts/attacks", "artifacts/judges_validation/judge_inputs.csv")'
 ```
 
-This writes `artifacts/judges/judge_inputs.csv`. The current pilot contains
-**1,570 distinct source/variant pairs and 1,773 distinct edit paths**. Paths include
-non-flipping ancestors as context; those ancestors are not separate annotation
-samples. Paths shared across classifiers/beam widths are judged once. Attack
-provenance remains in the candidate CSVs. Different paths to one variant remain separate
-because mode validity depends on the complete chain, especially for MIX.
-This export uses all saved pilot searches; lock the source runs/configurations
-before using the same procedure for a final test dataset.
+This writes the new pool to `artifacts/judges_validation/judge_inputs.csv`:
+**2,307 distinct source/variant pairs and 2,356 distinct edit paths**. The
+`artifacts/judges/` files still describe the 8B pilot (1,570 pairs / 1,773 paths);
+keep those saved inputs and votes together. Use a fresh output directory for the
+new run rather than mixing the two experiments.
+
+Paths include non-flipping ancestors as context; those ancestors are not separate
+annotation samples. Paths shared across classifiers/beam widths are judged once.
+Attack provenance remains in the candidate CSVs. Different paths to one variant
+remain separate because mode validity depends on the complete chain. This export
+uses all saved validation searches; lock the source runs/configurations before
+using the procedure for a final test dataset.
 
 Upload **that one CSV** as a Kaggle Dataset, attach it, and open
 [scripts/judge.ipynb](scripts/judge.ipynb) with **T4 x2** and Internet enabled.
-The notebook finds the unique `judge_inputs.csv` under `/kaggle/input`, or accepts
-an explicit `INPUT_CSV`. It clones the repository and runs `uv sync --locked`
+Set `INPUT_CSV` to the newly uploaded dataset path and `OUTPUT_DIR` to
+`/kaggle/working/artifacts/judges_validation`. The notebook currently has the old
+pilot dataset path configured; it must be replaced, or cleared to use discovery
+when only the new input CSV is attached. It clones the repository and runs `uv sync --locked`
 using the same isolated Python 3.12 workflow as the other notebooks. No classifier
 checkpoint is needed. A fresh session clones newer source; existing clones must
 be updated before running newly committed code.
@@ -377,7 +428,8 @@ A definite failure gives `NO`; uncertainty, malformed JSON or an overlong input
 stays `UNSURE`. Benchmark support for Vietnamese does not establish judge accuracy;
 human calibration and judge-model upgrades are deferred in this version.
 
-Outputs stay flat under `artifacts/judges/`:
+Outputs stay flat under the configured output directory (use
+`artifacts/judges_validation/` locally for the new 14B pool):
 
 - `judge_inputs.csv` has five columns: `source_id`, `original`, `original_label`,
   `candidate`, `path`. It contains no generated ID or attack-provenance JSON.
@@ -398,7 +450,7 @@ Gemma is called if either the candidate label or validity disagrees, or either
 is `UNSURE`. Final label and validity each require two matching non-uncertain
 votes; failure to reach that threshold stays `UNSURE`. Both failed responses and
 genuine uncertainty are unresolved votes. No path is removed, including `valid=NO`.
-These are **LLM-judged results for the current version**, without human validation. Do not label a whole variant
+These consensus files represent **LLM-judged validity**, without human validation. Do not label a whole variant
 valid in every condition because one path was accepted. Rerunning the merge replaces `suggestions.csv` without rerunning model inference. With merged validity, these files do not identify
 whether an invalid path failed on meaning or edit level.
 
@@ -424,9 +476,39 @@ Model interfaces follow the official cards:
 and [Gemma 4](https://huggingface.co/google/gemma-4-12B-it).
 
 
-Current pilot consensus: **172/1,773 paths (9.70%)** receive `valid=YES`, representing
+Earlier Qwen3-8B pilot consensus: **172/1,773 paths (9.70%)** receive `valid=YES`, representing
 **141 distinct source/variant pairs**. Gemma judged 925 routed paths. SEA-LION
 returned `NO` on every case, so all final `YES` results require agreement between
 Qwen and Gemma. There are 495 unresolved candidate labels, all with final
 `valid=NO`. Path acceptance is distinct from source-based ASR_LLM; these results
 do not establish judge accuracy. CSVs remain under `artifacts/judges/`.
+
+## Human audit and test construction status
+
+Human evaluation is planned, not completed; neither a fixed 10% sample nor full
+human validation has been selected. A partial audit would sample YES/NO/UNSURE
+strata and cover source labels/edit types, with two independent annotators blinded
+to LLM verdicts and a third adjudicator. Report human agreement before adjudication,
+accepted-path precision, false rejections and uncertainty clustered by source ID.
+If sampling rates differ, use stratum weights for population estimates; targeted
+error examples are a separate diagnostic set.
+
+Validation supports judge calibration and attack-configuration selection. If the
+judge changes after an audit, evaluate it again on held-out audit items. Freeze
+the attack, rubric, judges and selection rules before test, then use a fresh test
+audit. A partially audited LLM-judged resource is not fully human-validated. To
+make that claim for a released test set, human-check every variant included in it.
+No adversarial test set or human-based ASR has been produced yet.
+
+Relevant primary sources:
+
+- [HateCheck, ACL 2021](https://aclanthology.org/2021.acl-long.4/): structured
+  validation of functional hate-speech tests.
+- [DynaHate, ACL 2021](https://aclanthology.org/2021.acl-long.132/): dynamic
+  human/model-in-the-loop data construction.
+- [CoPA, EMNLP 2025](https://aclanthology.org/2025.emnlp-main.433/): LLM-based
+  paraphrase attacks in a different detection task.
+- [JUDGE-BENCH, ACL 2025](https://aclanthology.org/2025.acl-short.20/): variation
+  in judge reliability across evaluation tasks.
+- [FactRot, EMNLP 2026](https://aclanthology.org/2026.emnlp-main.2472v2.pdf):
+  human validation of a rewrite judge, including source-clustered uncertainty.
