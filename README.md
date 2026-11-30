@@ -412,9 +412,10 @@ Gemma and Ministral run **concurrently on separate GPUs** in isolated processes.
 SeaLLM starts only after both primary processes finish successfully and release
 GPU memory. If either primary process fails, the notebook stops the other and
 raises an error. After a judge succeeds, its weights are removed from the
-notebook's dedicated `.judge_model_cache`; CSVs and other Hugging Face caches
-are kept. Gemma and Ministral each judge the complete pool; SeaLLM receives only
-their disagreements or unresolved cases, without seeing previous votes.
+notebook's dedicated `/tmp/ie403-judge-model-cache`. Model downloads stay outside
+`/kaggle/working`; CSVs and other Hugging Face caches are kept. Gemma and
+Ministral each judge the complete pool; SeaLLM receives only their disagreements
+or unresolved cases, without seeing previous votes.
 
 All three use FP16 compute, SDPA, NF4 with double quantization, greedy decoding,
 `repetition_penalty=1`, and at most 128 output tokens. Only Gemma has thinking
