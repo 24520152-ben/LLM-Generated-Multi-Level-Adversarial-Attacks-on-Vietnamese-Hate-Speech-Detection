@@ -4,23 +4,26 @@ from dataclasses import dataclass
 from pathlib import Path
 
 JUDGE_MODELS = {
-    "qwen": ("Qwen/Qwen3.5-9B", 8),
-    "sealion": ("aisingapore/Llama-SEA-LION-v3.5-8B-R", 8),
     "gemma": ("google/gemma-4-12B-it", 4),
+    "ministral": ("mistralai/Ministral-3-14B-Instruct-2512-BF16", 4),
+    "seallm": ("SeaLLMs/SeaLLM-7B-v2.5", 4),
 }
+
+PRIMARY_JUDGES = ("gemma", "ministral")
+TIEBREAK_JUDGE = "seallm"
 
 
 @dataclass(frozen=True)
 class JudgeConfig:
-    """Run one judge; Gemma is reserved for disagreements or uncertain answers."""
+    """Run one judge; SeaLLM handles disagreements after the primary judges exit."""
 
     input_file: str | Path
-    judge: str = "qwen"
+    judge: str = "gemma"
     device: str = "cuda:0"
     output_dir: str | Path | None = None
     max_input_tokens: int = 8192
     max_new_tokens: int = 128
-    # Match the per-step limits used by the attack pilot.
+    # Match the per-step limits used by the validation attacks.
     max_char_edits: int = 2
     max_word_spans: int = 2
     max_span_tokens: int = 4

@@ -8,7 +8,7 @@ from tqdm.auto import tqdm
 
 from vihsd_attack.classifiers.service import _hf_token
 from vihsd_attack.config import default_artifact_root
-from vihsd_attack.judges.config import JudgeConfig
+from vihsd_attack.judges.config import PRIMARY_JUDGES, TIEBREAK_JUDGE, JudgeConfig
 from vihsd_attack.judges.data import INPUT_FIELDS, input_key, load_inputs
 from vihsd_attack.judges.generator import (
     CRITERIA,
@@ -59,11 +59,11 @@ def _read_votes(path: Path, inputs: dict) -> dict[tuple[str, str], dict]:
 
 
 def needs_tiebreak(first: dict, second: dict) -> bool:
-    """Request Gemma when either label or combined validity is unresolved.
+    """Request SeaLLM when either label or combined validity is unresolved.
 
     Args:
-        first: Qwen verdict.
-        second: SEA-LION verdict.
+        first: Gemma verdict.
+        second: Ministral verdict.
 
     Returns:
         Whether either result disagrees or contains UNSURE.
@@ -72,14 +72,14 @@ def needs_tiebreak(first: dict, second: dict) -> bool:
 
 
 def _first_stage(rows: list[dict], directory: Path) -> tuple[dict, dict]:
-    """Require complete first-stage results before routing inputs to Gemma."""
+    """Require both primary judges to finish before routing inputs or merging."""
     inputs = {input_key(row): row for row in rows}
     votes = tuple(
-        _read_votes(directory / f"{judge}.csv", inputs) for judge in ("qwen", "sealion")
+        _read_votes(directory / f"{judge}.csv", inputs) for judge in PRIMARY_JUDGES
     )
     if any(set(values) != inputs.keys() for values in votes):
         raise ValueError(
-            "Qwen and SEA-LION must both finish this input CSV before Gemma/merge"
+            "Gemma and Ministral must both finish this input CSV before SeaLLM/merge"
         )
     return votes
 
@@ -100,10 +100,10 @@ def run_judge(config: JudgeConfig) -> Path:
     directory = (
         Path(config.output_dir)
         if config.output_dir
-        else default_artifact_root() / "judges"
+        else default_artifact_root() / "judges_validation"
     )
     directory.mkdir(parents=True, exist_ok=True)
-    if config.judge == "gemma":
+    if config.judge == TIEBREAK_JUDGE:
         first, second = _first_stage(rows, directory)
         rows = [
             row
@@ -149,16 +149,22 @@ def merge_judgments(
         and LLM verdicts. Source-based ASR is computed separately from these votes.
     """
     rows = load_inputs(input_file)
-    directory = Path(output_dir) if output_dir else default_artifact_root() / "judges"
+    directory = (
+        Path(output_dir)
+        if output_dir
+        else default_artifact_root() / "judges_validation"
+    )
     first, second = _first_stage(rows, directory)
-    third = _read_votes(directory / "gemma.csv", {input_key(row): row for row in rows})
+    third = _read_votes(
+        directory / f"{TIEBREAK_JUDGE}.csv", {input_key(row): row for row in rows}
+    )
     expected = {
         input_key(row)
         for row in rows
         if needs_tiebreak(first[input_key(row)], second[input_key(row)])
     }
     if set(third) != expected:
-        raise ValueError("Gemma must finish exactly the routed inputs before merging")
+        raise ValueError("SeaLLM must finish exactly the routed inputs before merging")
     output = directory / "suggestions.csv"
     counts = Counter()
     with output.open("w", newline="", encoding="utf-8") as f:

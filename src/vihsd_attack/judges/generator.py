@@ -38,7 +38,7 @@ def parse_verdict(raw: str) -> dict:
 
 class LLMJudge:
     def __init__(self, config: JudgeConfig, token: str | None = None):
-        """Load one model on one T4 using FP16 compute and SDPA.
+        """Load one official checkpoint on one GPU with NF4 and FP16 compute.
 
         Args:
             config: Judge, GPU and generation settings.
@@ -47,32 +47,48 @@ class LLMJudge:
         import torch
         from transformers import (
             AutoModelForCausalLM,
+            AutoModelForImageTextToText,
             AutoTokenizer,
             BitsAndBytesConfig,
         )
 
         if not torch.cuda.is_available():
             raise ValueError("Quantized judging requires a CUDA GPU")
+        torch.cuda.set_device(config.device)
         self.config = config
         checkpoint, bits = JUDGE_MODELS[config.judge]
-        self.tokenizer = AutoTokenizer.from_pretrained(checkpoint, token=token)
         quantization = BitsAndBytesConfig(
-            load_in_8bit=bits == 8,
-            load_in_4bit=bits == 4,
+            load_in_4bit=True,
             bnb_4bit_quant_type="nf4",
             bnb_4bit_compute_dtype=torch.float16,
+            bnb_4bit_use_double_quant=True,
         )
-        # AutoModelForCausalLM includes text compatibility for Qwen3.5 and Gemma 4.
-        self.model = AutoModelForCausalLM.from_pretrained(
+        tokenizer_options = (
+            {"fix_mistral_regex": True} if config.judge == "ministral" else {}
+        )
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            checkpoint, token=token, **tokenizer_options
+        )
+        factory = (
+            AutoModelForImageTextToText
+            if config.judge == "ministral"
+            else AutoModelForCausalLM
+        )
+        self.model = factory.from_pretrained(
             checkpoint,
-            device_map={"": config.device},
             dtype=torch.float16,
             attn_implementation="sdpa",
             quantization_config=quantization,
             token=token,
+            device_map={"": config.device},
         ).eval()
+        self.context_length = (
+            self.model.config.get_text_config().max_position_embeddings
+        )
+        if config.max_new_tokens >= self.context_length:
+            raise ValueError("max_new_tokens must leave room for the judge input")
         print(
-            f"Judge: {checkpoint}, {bits}-bit on {config.device}",
+            f"Judge: {checkpoint}, {bits}-bit NF4 on {config.device}",
             flush=True,
         )
 
@@ -97,11 +113,7 @@ class LLMJudge:
                 {"original": row["original"], "path": row["path"]}, ensure_ascii=False
             ),
         )
-        thinking = (
-            {"thinking_mode": "off"}
-            if config.judge == "sealion"
-            else {"enable_thinking": False}
-        )
+        template_options = {"enable_thinking": False} if config.judge == "gemma" else {}
         inputs = self.tokenizer.apply_chat_template(
             [
                 {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
@@ -111,9 +123,12 @@ class LLMJudge:
             return_dict=True,
             return_tensors="pt",
             add_generation_prompt=True,
-            **thinking,
+            **template_options,
         )
-        if inputs.input_ids.shape[1] > config.max_input_tokens:
+        input_limit = min(
+            config.max_input_tokens, self.context_length - config.max_new_tokens
+        )
+        if inputs.input_ids.shape[1] > input_limit:
             print(
                 f"Input too long for {row.get('source_id', 'judge input')}; keeping UNSURE.",
                 flush=True,
@@ -122,6 +137,7 @@ class LLMJudge:
         inputs = inputs.to(self.model.device)
         generation = GenerationConfig(
             do_sample=False,
+            repetition_penalty=1.0,
             max_new_tokens=config.max_new_tokens,
             eos_token_id=self.model.generation_config.eos_token_id,
             pad_token_id=(
@@ -133,6 +149,8 @@ class LLMJudge:
         with torch.inference_mode():
             output = self.model.generate(**inputs, generation_config=generation)
         raw = self.tokenizer.decode(
-            output[0, inputs.input_ids.shape[1] :], skip_special_tokens=True
+            output[0, inputs.input_ids.shape[1] :],
+            skip_special_tokens=True,
+            clean_up_tokenization_spaces=False,
         ).strip()
         return parse_verdict(raw)

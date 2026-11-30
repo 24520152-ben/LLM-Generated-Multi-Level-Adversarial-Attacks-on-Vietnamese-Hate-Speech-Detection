@@ -115,7 +115,7 @@ def prepare_inputs(
     output = (
         Path(output_file)
         if output_file
-        else default_artifact_root() / "judges" / "judge_inputs.csv"
+        else default_artifact_root() / "judges_validation" / "judge_inputs.csv"
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", newline="", encoding="utf-8") as f:

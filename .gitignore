@@ -9,6 +9,7 @@ wheels/
 # Virtual environments
 .venv
 .venv-attacks
+/.judge_model_cache/
 
 archive/
 

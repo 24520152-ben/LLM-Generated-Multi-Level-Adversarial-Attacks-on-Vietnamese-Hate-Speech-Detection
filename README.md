@@ -396,27 +396,38 @@ using the procedure for a final test dataset.
 
 Upload **that one CSV** as a Kaggle Dataset, attach it, and open
 [scripts/judge.ipynb](scripts/judge.ipynb) with **T4 x2** and Internet enabled.
-Set `INPUT_CSV` to the newly uploaded dataset path and `OUTPUT_DIR` to
-`/kaggle/working/artifacts/judges_validation`. The notebook currently has the old
-pilot dataset path configured; it must be replaced, or cleared to use discovery
-when only the new input CSV is attached. It clones the repository and runs `uv sync --locked`
-using the same isolated Python 3.12 workflow as the other notebooks. No classifier
-checkpoint is needed. A fresh session clones newer source; existing clones must
-be updated before running newly committed code.
+Set `INPUT_CSV` to the new dataset path, or leave it blank to discover the unique
+`judge_inputs.csv` under `/kaggle/input`. Outputs default to
+`/kaggle/working/artifacts/judges_validation`. The notebook clones or updates the
+repository and runs `uv sync --locked --python 3.12` in `.venv`.
+No classifier checkpoint is needed.
 
-| Stage | Checkpoint | Quantization | Default device |
+| Stage | Official checkpoint | Quantization | Default device |
 |---|---|---|---|
-| Independent judge 1 | `Qwen/Qwen3.5-9B` | 8-bit | `cuda:0` |
-| Independent judge 2 | `aisingapore/Llama-SEA-LION-v3.5-8B-R` | 8-bit | `cuda:1` |
-| Disagreement/uncertainty judge | `google/gemma-4-12B-it` | 4-bit NF4 | `cuda:0` |
+| Primary judge 1 | `google/gemma-4-12B-it` | 4-bit NF4 | `cuda:0` |
+| Primary judge 2 | `mistralai/Ministral-3-14B-Instruct-2512-BF16` | 4-bit NF4 | `cuda:1` |
+| Disagreement/uncertainty judge | `SeaLLMs/SeaLLM-7B-v2.5` | 4-bit NF4 | `cuda:0` |
 
-The first two judges run in separate processes. After both exit, Gemma judges
-only disagreements, `UNSURE` answers or malformed/overlong first-stage inputs.
-Gemma does not see the first-stage answers. All models use text-only inputs,
-FP16 computation, SDPA and thinking disabled. Greedy decoding, 128 output tokens
-and an 8,192 input-token guard are implementation defaults, not validated optimal
-settings. Overlong inputs stay unresolved; comments and paths are never silently
-truncated. All three quantized checkpoints completed the pilot on Kaggle T4 GPUs.
+Gemma and Ministral run **concurrently on separate GPUs** in isolated processes.
+SeaLLM starts only after both primary processes finish successfully and release
+GPU memory. If either primary process fails, the notebook stops the other and
+raises an error. After a judge succeeds, its weights are removed from the
+notebook's dedicated `.judge_model_cache`; CSVs and other Hugging Face caches
+are kept. Gemma and Ministral each judge the complete pool; SeaLLM receives only
+their disagreements or unresolved cases, without seeing previous votes.
+
+All three use FP16 compute, SDPA, NF4 with double quantization, greedy decoding,
+`repetition_penalty=1`, and at most 128 output tokens. Only Gemma has thinking
+explicitly disabled; Ministral Instruct and SeaLLM do not need that switch.
+Each checkpoint uses its own chat template, including SeaLLM's BOS token.
+Inputs are never truncated: the 8,192-token input guard is additionally limited
+by the model context minus output tokens. SeaLLM therefore accepts at most 8,064
+input tokens with the default 128-token output budget.
+
+This replacement panel has **not yet completed GPU inference or evaluation**.
+SeaLLM-v2.5 is based on Gemma 7B, so the panel contains two Gemma-family models;
+it is not three independent model families. The old Qwen/SEA-LION/Gemma votes
+remain a separate historical experiment.
 
 Settings are in `src/vihsd_attack/judges/config.py` and prompts in
 `src/vihsd_attack/judges/constants.py`. Judges return the final label and one
@@ -426,7 +437,7 @@ nor other judges' answers. Code then compares the judge's label with the source
 label: final `valid=YES` requires meaning, mode and label preservation together.
 A definite failure gives `NO`; uncertainty, malformed JSON or an overlong input
 stays `UNSURE`. Benchmark support for Vietnamese does not establish judge accuracy;
-human calibration and judge-model upgrades are deferred in this version.
+human calibration is deferred in this version.
 
 Outputs stay flat under the configured output directory (use
 `artifacts/judges_validation/` locally for the new 14B pool):
@@ -438,7 +449,7 @@ Outputs stay flat under the configured output directory (use
   Each numbered step records the requested mode and resulting text. Literal
   newlines/backslashes inside comments are escaped; an arrow belonging to the
   comment itself is written `\->`, so it cannot be mistaken for a step separator.
-- **All four outputs** (`qwen.csv`, `sealion.csv`, `gemma.csv`, `suggestions.csv`)
+- **All four outputs** (`gemma.csv`, `ministral.csv`, `seallm.csv`, `suggestions.csv`)
   share seven columns: the five input columns followed by `candidate_label` and
   `valid`. They can each be read independently. `candidate_label` is the
   individual judge's label in the first three files and the consensus label in
@@ -446,7 +457,7 @@ Outputs stay flat under the configured output directory (use
   `NO` or `UNSURE`. No separate meaning/mode scores, processing statuses,
   explanations or accept/reject columns are saved.
 
-Gemma is called if either the candidate label or validity disagrees, or either
+SeaLLM is called if either the candidate label or validity disagrees, or either
 is `UNSURE`. Final label and validity each require two matching non-uncertain
 votes; failure to reach that threshold stays `UNSURE`. Both failed responses and
 genuine uncertainty are unresolved votes. No path is removed, including `valid=NO`.
@@ -466,14 +477,13 @@ skip saved source/path pairs. To resume in a new
 Kaggle session, restore those CSVs into `OUTPUT_DIR` alongside the same input CSV.
 Changing prompts/settings requires a different output directory or explicitly
 removing the old judge outputs. One process may write each judge CSV at a time.
-Human verification and judge-model upgrades are deferred; they are not a required
-phase in the current version. Final test-set export remains future work. If human
+Human verification remains deferred in the current version. Final test-set export remains future work. If human
 review is added later, keep those labels separate from the existing LLM votes.
 
 Model interfaces follow the official cards:
-[Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-9B),
-[SEA-LION](https://huggingface.co/aisingapore/Llama-SEA-LION-v3.5-8B-R),
-and [Gemma 4](https://huggingface.co/google/gemma-4-12B-it).
+[Gemma 4](https://huggingface.co/google/gemma-4-12B-it),
+[Ministral 3](https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-BF16),
+and [SeaLLM-v2.5](https://huggingface.co/SeaLLMs/SeaLLM-7B-v2.5).
 
 
 Earlier Qwen3-8B pilot consensus: **172/1,773 paths (9.70%)** receive `valid=YES`, representing
