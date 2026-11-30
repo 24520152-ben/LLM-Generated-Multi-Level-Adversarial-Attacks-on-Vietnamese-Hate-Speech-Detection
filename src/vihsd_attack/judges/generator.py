@@ -82,6 +82,7 @@ class LLMJudge:
             token=token,
             device_map={"": config.device},
         ).eval()
+        self.model.generation_config.max_length = None  # Use max_new_tokens only.
         self.context_length = (
             self.model.config.get_text_config().max_position_embeddings
         )
