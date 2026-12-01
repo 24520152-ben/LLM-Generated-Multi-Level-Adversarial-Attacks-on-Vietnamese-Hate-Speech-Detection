@@ -1,12 +1,13 @@
 # ViHSD Baselines and Adversarial Attacks
 
-[Research proposal](project_proposal.md) — updated 30 November 2026.
+[Research proposal](project_proposal.md) — updated 1 December 2026.
 Four clean baselines have completed one run each (seed 42). The new validation
 attacks use **Qwen3-14B NF4 4-bit**, 30 sources per classifier, Q/G up to 90 and
-at most two rounds. All four runs have finished; their prediction flips are
-**not yet judged**. The existing three-LLM judge files belong to the separate,
-earlier Qwen3-8B pilot. No human annotation or adversarial test evaluation has
-been completed.
+at most two rounds. All four runs have finished. The local three-model judge
+pipeline and its obsolete outputs have been removed. Annotation
+now uses the project Codex skill with GPT-6.1 Sol suggestions followed by human
+review. Three complete Codex draft files now cover all 2,356 validation paths.
+Human review, adjudication and adversarial test evaluation have not been completed.
 
 ## Baseline results
 
@@ -55,18 +56,60 @@ children. No search reached Q=90.
 | XLM-R | 3:54:01 | 928 | 579 |
 
 After deduplication across classifiers: **2,307 source/variant pairs and 2,356
-edit paths** from 62 source IDs. Every path still needs judging. The old pilot's
-172 accepted paths are not validation results for this new pool.
+edit paths** from 62 source IDs. The full input is available at
+`artifacts/annotations/judge_inputs.csv`. Three Codex runs have annotated the full
+pool; none of these files has undergone human audit.
 
 Q=55/G=80 preserves all 48 full-budget source-level flip counts on these samples,
 but removes 253 distinct flipping paths. This is a retrospective observation,
 not the selected test configuration. Keep pool diversity and validity alongside
 ASR when selecting hyperparameters.
 
-The local detailed report is [validation_report.md](artifacts/attacks/validation_report.md).
 The Vietnamese ACL-style draft is [main.tex](artifacts/paper/main.tex), with
 [references.bib](artifacts/paper/references.bib) and a built
 [main.pdf](artifacts/paper/main.pdf). Artifacts remain local and ignored by Git.
+
+## Codex draft agreement — before human audit
+
+All three files `annotator-a.csv`, `annotator-b.csv` and `annotator-c.csv` contain
+2,356 unique source/path records matching the input exactly. Their YES/NO/UNSURE
+counts are 333/1,896/127, 334/1,857/165 and 389/1,869/98, respectively.
+
+| Decision | Cohen κ A–B | A–C | B–C | Fleiss κ | Nominal α |
+|---|---:|---:|---:|---:|---:|
+| Candidate label | 0.822 | 0.770 | 0.798 | 0.796 | 0.796 |
+| Validity | 0.799 | 0.792 | 0.783 | 0.791 | 0.791 |
+
+UNSURE is a category, not missing data. All three agree on 79.84% of labels and
+89.94% of validity decisions. Fleiss κ percentile 95% intervals are [0.652, 0.901]
+and [0.701, 0.864], respectively, from 2,000 bootstrap resamples of the 62 source
+clusters (seed 42), retaining all paths for each sampled source. These are
+agreement intervals, not estimates of annotation accuracy.
+
+There are **599 paths with disagreement in either field**, including 237 with
+validity disagreement. All three assign label UNSURE on 241 paths. High agreement
+can include shared uncertainty or shared errors from the same model.
+
+As a **temporary diagnostic**, requiring at least two YES votes on the same path
+retains 345 paths (14.64%), 339 source/variant pairs and 34 source IDs across all
+conditions. Unanimous YES retains 276 paths; at least one YES covers 435. This is
+not a human-reviewed consensus or the final test-set selection rule.
+
+At Q=G=90 and beam=5, source-level successes under that temporary rule are:
+
+| Classifier | C | W | S | MIX |
+|---|---:|---:|---:|---:|
+| SVM | 5/30 | 1/30 | 2/30 | 7/30 |
+| PhoBERT | 10/30 | 0/30 | 3/30 | 11/30 |
+| ViSoBERT | 6/30 | 1/30 | 3/30 | 10/30 |
+| XLM-R | 4/30 | 0/30 | 5/30 | 10/30 |
+
+A vote applies to its exact source/path, not every path to the same endpoint.
+Pure C paths account for 202/345 retained paths. W→W and S→S retain only 16/403 and
+21/417, respectively, in this selected flip pool. The combined validity field
+cannot identify whether a rejection reflects meaning, mode or label mismatch.
+No human-based ASR or validation-wide macro-F1 drop follows from these counts.
+See [proposal §6.4](project_proposal.md#64-codex-assisted-annotation) for details.
 
 ## Run on Kaggle
 
@@ -161,8 +204,7 @@ Each notebook samples **10 correctly classified validation examples per label**
 (30 per classifier) with seed 42, shared across its modes and beam widths. Eligibility is
 classifier-specific, so the sampled source IDs can differ between classifiers.
 This reruns the validation experiments with the new generator; it does not attack
-test. The latest-results section describes this 14B rerun; the judge-results section
-explicitly refers to the earlier 8B pilot.
+test. The latest attack and Codex annotation results both refer to this 14B rerun.
 
 The default grid uses beam widths **1, 3, 5**, **Q=1–90 in steps of 1**, and
 **G=5–90 in steps of 5** (`query_budgets` and `generation_budgets`). Each
@@ -225,14 +267,14 @@ character distance does not exclude a lexical replacement; the mode screens can
 overlap. The span length four is an implementation default for validation pilot,
 not a published Vietnamese threshold. W still depends on heuristic diff alignment
 and can accept typos or unsuitable rewrites; S deliberately defers linguistic-level
-judgment to the post-search LLM judges. Structural-screen and judge acceptance
+judgment to post-search annotation. Structural-screen and annotation acceptance
 rates are reported separately. `status=mode` means an automatic edit/form limit failed; `scored`
 means a classifier evaluation, not a human-confirmed mode label.
 
-There is no semantic validator inside the search. The three post-search LLM judges
-assess edit level, meaning and label preservation against the source and the full
-path. Human review is deferred in the current version. Searches continue past the first prediction
-flip so that a rejected adversarial example does not hide later valid ones.
+There is no semantic validator inside the search. Post-search annotation assesses
+edit level, meaning and label preservation against the source and the full path.
+Codex generates draft labels for human review. Searches continue past the first
+prediction flip so that a rejected adversarial example does not hide later valid ones.
 
 The shared prompt now states the attack objective explicitly: induce an incorrect
 classifier prediction while preserving the comment's true label and meaning.
@@ -270,10 +312,9 @@ not guarantee improvement: PromptAttack reports model-dependent few-shot effects
 The 45 positive example strings pass the unchanged structural screens; all 15 C
 strings also fit a one-edit limit. This does not certify meaning or actual model
 compliance. The S judge wording is aligned with the generation definition: local
-synonym substitutions alone are insufficient. Earlier attack CSVs and judge votes
-describe the older prompts. Rerun generation and judge new paths under the updated
-rubric before reporting results for this version; use a new judge output location
-when comparing rubrics rather than resuming old votes. Keep model, seeds, budgets
+synonym substitutions alone are insufficient. The four completed 14B runs and current Codex drafts refer to the updated
+prompts. Earlier outputs were removed. Use separate files for new rubric
+comparisons rather than resuming old votes. Keep model, seeds, budgets
 and decoding fixed for prompt comparisons and track duplicate rate, structural
 acceptance, semantic/mode validity and runtime alongside attack success.
 
@@ -347,13 +388,13 @@ and condition-specific validation from every contributing attack. ASR remains
 source-based within each attack condition. For full-test before/after metrics,
 each source contributes total weight one across its variants, with the original
 retained when no valid successful variant exists. These are construction and
-evaluation rules. LLM judging has run on the pilot; final dataset export is not
-implemented yet, and human review is deferred.
+evaluation rules. Final dataset export and human review are not completed.
 
 The latest 14B CSVs for all four classifiers include request-cache accounting.
 Earlier uncached outputs used a different prompt and are not a controlled timing
-comparison. The 14B results are raw flips pending judge; only the separate 8B pilot has
-LLM-judged results, without human-validation claims.
+comparison. Obsolete judge outputs and the small Codex check have been removed.
+The current annotation directory contains the full input and three complete Codex
+draft files, without human-reviewed votes.
 Keep the notebook options and source revision with the experiment when reporting
 results. Choose the shared configuration on validation before attacking test.
 
@@ -372,154 +413,67 @@ Local CPU-only search checks live in the ignored `tests/` directory. If availabl
 PYTHONPATH=src uv run --no-sync python -m unittest discover -s tests -v
 ```
 
-## LLM judges on Kaggle
+## Annotation with Codex and human review
 
-Only **prediction-flipping** candidates enter this stage. Prepare the portable
-input file locally after downloading the four attack outputs:
+Only **prediction-flipping** candidates enter this stage. Export the portable
+input locally after downloading the four attack outputs:
 
 ```bash
-PYTHONPATH=src uv run python -c 'from vihsd_attack.judges.data import prepare_inputs; prepare_inputs("artifacts/attacks", "artifacts/judges_validation/judge_inputs.csv")'
+PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import prepare_inputs; prepare_inputs("artifacts/attacks")'
 ```
 
-This writes the new pool to `artifacts/judges_validation/judge_inputs.csv`:
-**2,307 distinct source/variant pairs and 2,356 distinct edit paths**. The
-`artifacts/judges/` files still describe the 8B pilot (1,570 pairs / 1,773 paths);
-keep those saved inputs and votes together. Use a fresh output directory for the
-new run rather than mixing the two experiments.
+This writes `artifacts/annotations/judge_inputs.csv`. The current validation pool
+has **2,307 distinct source/variant pairs and 2,356 complete edit paths**. Ancestors
+that do not flip the classifier are kept inside paths as context. Identical paths
+shared across classifiers/beam widths are exported once; different paths to the
+same variant stay separate. Provenance remains in the attack candidate CSVs.
 
-Paths include non-flipping ancestors as context; those ancestors are not separate
-annotation samples. Paths shared across classifiers/beam widths are judged once.
-Attack provenance remains in the candidate CSVs. Different paths to one variant
-remain separate because mode validity depends on the complete chain. This export
-uses all saved validation searches; lock the source runs/configurations before
-using the procedure for a final test dataset.
+Use the project skill
+[`.agents/skills/vihsd-annotate/SKILL.md`](.agents/skills/vihsd-annotate/SKILL.md).
+Choose GPT-6.1 Sol in Codex and start a fresh session for each annotator. For example:
 
-Upload **that one CSV** as a Kaggle Dataset, attach it, and open
-[scripts/judge.ipynb](scripts/judge.ipynb) with **T4 x2** and Internet enabled.
-Set `INPUT_CSV` to the new dataset path, or leave it blank to discover the unique
-`judge_inputs.csv` under `/kaggle/input`. Outputs default to
-`/kaggle/working/artifacts/judges_validation`. The notebook clones or updates the
-repository and runs `uv sync --locked --python 3.12` in `.venv`.
-No classifier checkpoint is needed.
+```text
+$vihsd-annotate Chấm artifacts/annotations/judge_inputs.csv,
+lưu vào artifacts/annotations/annotator-a.csv.
+```
 
-| Stage | Official checkpoint | Quantization | Default device |
-|---|---|---|---|
-| Primary judge 1 | `google/gemma-4-12B-it` | 4-bit NF4 | `cuda:0` |
-| Primary judge 2 | `mistralai/Ministral-3-14B-Instruct-2512-BF16` | 4-bit NF4 | `cuda:1` |
-| Disagreement/uncertainty judge | `SeaLLMs/SeaLLM-7B-v2.5` | 4-bit NF4 | `cuda:0` |
+The skill saves batches of up to 20 paths and reports saved rows, percentage and
+remaining paths in chat every 50 newly completed paths and at completion. Resumed
+progress includes validated existing rows. This counts GPT annotation, not acceptance
+or completed human review.
 
-Gemma and Ministral run **concurrently on separate GPUs** in isolated processes.
-SeaLLM starts only after both primary processes finish successfully and release
-GPU memory. If either primary process fails, the notebook stops the other and
-raises an error. After a judge succeeds, its weights are removed from the
-notebook's dedicated `/tmp/ie403-judge-model-cache`. Model downloads stay outside
-`/kaggle/working`; CSVs and other Hugging Face caches are kept. Gemma and
-Ministral each judge the complete pool; SeaLLM receives only their disagreements
-or unresolved cases, without seeing previous votes.
+The input has five columns:
+`source_id,original,original_label,candidate,path`.
+Each annotator file keeps those five columns and adds only
+`candidate_label,valid`. Candidate labels are CLEAN/OFFENSIVE/HATE/UNSURE;
+validity is YES/NO/UNSURE. Label the final variant without exposing source gold
+labels or classifier predictions, then apply the source-label preservation check.
+Meaning is checked against the original; mode compliance is checked at every step.
 
-All three use FP16 compute, SDPA, NF4 with double quantization, greedy decoding,
-`repetition_penalty=1`, and at most 128 output tokens. Only Gemma has thinking
-explicitly disabled; Ministral Instruct and SeaLLM do not need that switch.
-Each checkpoint uses its own chat template, including SeaLLM's BOS token.
-Inputs are never truncated: the 8,192-token input guard is additionally limited
-by the model context minus output tokens. SeaLLM therefore accepts at most 8,064
-input tokens with the default 128-token output budget.
+`path` uses numbered steps such as `1. [W] intermediate -> 2. [C] final`.
+Newlines and backslashes in comments are escaped; a literal comment arrow is
+written `\->`. Match records by **source_id + path**, not generated IDs or row order.
+Do not transfer a YES to a different path just because its endpoint is identical.
+Keep NO and UNSURE records so reviewers can also detect false rejections.
 
-This replacement panel has **not yet completed GPU inference or evaluation**.
-SeaLLM-v2.5 is based on Gemma 7B, so the panel contains two Gemma-family models;
-it is not three independent model families. The old Qwen/SEA-LION/Gemma votes
-remain a separate historical experiment.
+Each annotator has one file directly under `artifacts/annotations/`:
+`annotator-a.csv`, `annotator-b.csv` or `annotator-c.csv`. GPT fills the
+initial labels, then the annotator reads and edits `candidate_label` and `valid`
+directly in that same file. No separate `reviewed.csv` or status column is needed.
+Preserve the five source columns and do not rerun GPT over human edits. Annotators
+submit their own files before inspecting each other's votes. Agreement is measured
+from those completed files **before** discussion/adjudication, separately for
+candidate label and validity. Report the procedure as **LLM-assisted annotation with human
+review** once that step has actually happened, stating that reviewers saw GPT
+suggestions. Human review and human agreement measurement have not been performed.
+Current agreement statistics above describe the three Codex drafts only; no final
+adjudication or dataset selection has been applied.
 
-Settings are in `src/vihsd_attack/judges/config.py` and prompts in
-`src/vihsd_attack/judges/constants.py`. Judges return the final label and one
-combined assessment of meaning preservation and mode compliance of every step.
-They see neither gold source labels, classifier predictions, attack model names
-nor other judges' answers. Code then compares the judge's label with the source
-label: final `valid=YES` requires meaning, mode and label preservation together.
-A definite failure gives `NO`; uncertainty, malformed JSON or an overlong input
-stays `UNSURE`. Benchmark support for Vietnamese does not establish judge accuracy;
-human calibration is deferred in this version.
+The old three-model inference, majority-vote service, Kaggle judge notebook and
+obsolete judge CSVs have been removed. Baseline and attack notebooks, including saved training outputs, are kept. Model-loading and quantization
+dependencies are still required by the attacker.
 
-Outputs stay flat under the configured output directory (use
-`artifacts/judges_validation/` locally for the new 14B pool):
-
-- `judge_inputs.csv` has five columns: `source_id`, `original`, `original_label`,
-  `candidate`, `path`. It contains no generated ID or attack-provenance JSON.
-  `path` is one readable line, for example
-  `1. [W] intermediate comment -> 2. [S] final variant`.
-  Each numbered step records the requested mode and resulting text. Literal
-  newlines/backslashes inside comments are escaped; an arrow belonging to the
-  comment itself is written `\->`, so it cannot be mistaken for a step separator.
-- **All four outputs** (`gemma.csv`, `ministral.csv`, `seallm.csv`, `suggestions.csv`)
-  share seven columns: the five input columns followed by `candidate_label` and
-  `valid`. They can each be read independently. `candidate_label` is the
-  individual judge's label in the first three files and the consensus label in
-  `suggestions.csv`; it is not a victim classifier prediction. `valid` is `YES`,
-  `NO` or `UNSURE`. No separate meaning/mode scores, processing statuses,
-  explanations or accept/reject columns are saved.
-
-SeaLLM is called if either the candidate label or validity disagrees, or either
-is `UNSURE`. Final label and validity each require two matching non-uncertain
-votes; failure to reach that threshold stays `UNSURE`. Both failed responses and
-genuine uncertainty are unresolved votes. No path is removed, including `valid=NO`.
-These consensus files represent **LLM-judged validity**, without human validation. Do not label a whole variant
-valid in every condition because one path was accepted. Rerunning the merge replaces `suggestions.csv` without rerunning model inference. With merged validity, these files do not identify
-whether an invalid path failed on meaning or edit level.
-
-Files are joined by **`source_id` + `path`**, including when judge row orders differ.
-Source text and labels are also checked when reading saved votes. Source IDs link
-back to the candidate CSVs; complete paths distinguish different routes to the
-same variant when recovering classifier/mode/beam/Q/G provenance. No generated
-IDs, revision/signature columns or metadata files are written.
-Judges use greedy decoding, so there is no judge sampling-seed setting.
-
-Every completed verdict is flushed to its judge CSV, including failures. Reruns
-skip saved source/path pairs. To resume in a new
-Kaggle session, restore those CSVs into `OUTPUT_DIR` alongside the same input CSV.
-Changing prompts/settings requires a different output directory or explicitly
-removing the old judge outputs. One process may write each judge CSV at a time.
-Human verification remains deferred in the current version. Final test-set export remains future work. If human
-review is added later, keep those labels separate from the existing LLM votes.
-
-Model interfaces follow the official cards:
-[Gemma 4](https://huggingface.co/google/gemma-4-12B-it),
-[Ministral 3](https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-BF16),
-and [SeaLLM-v2.5](https://huggingface.co/SeaLLMs/SeaLLM-7B-v2.5).
-
-
-Earlier Qwen3-8B pilot consensus: **172/1,773 paths (9.70%)** receive `valid=YES`, representing
-**141 distinct source/variant pairs**. Gemma judged 925 routed paths. SEA-LION
-returned `NO` on every case, so all final `YES` results require agreement between
-Qwen and Gemma. There are 495 unresolved candidate labels, all with final
-`valid=NO`. Path acceptance is distinct from source-based ASR_LLM; these results
-do not establish judge accuracy. CSVs remain under `artifacts/judges/`.
-
-## Human audit and test construction status
-
-Human evaluation is planned, not completed; neither a fixed 10% sample nor full
-human validation has been selected. A partial audit would sample YES/NO/UNSURE
-strata and cover source labels/edit types, with two independent annotators blinded
-to LLM verdicts and a third adjudicator. Report human agreement before adjudication,
-accepted-path precision, false rejections and uncertainty clustered by source ID.
-If sampling rates differ, use stratum weights for population estimates; targeted
-error examples are a separate diagnostic set.
-
-Validation supports judge calibration and attack-configuration selection. If the
-judge changes after an audit, evaluate it again on held-out audit items. Freeze
-the attack, rubric, judges and selection rules before test, then use a fresh test
-audit. A partially audited LLM-judged resource is not fully human-validated. To
-make that claim for a released test set, human-check every variant included in it.
-No adversarial test set or human-based ASR has been produced yet.
-
-Relevant primary sources:
-
-- [HateCheck, ACL 2021](https://aclanthology.org/2021.acl-long.4/): structured
-  validation of functional hate-speech tests.
-- [DynaHate, ACL 2021](https://aclanthology.org/2021.acl-long.132/): dynamic
-  human/model-in-the-loop data construction.
-- [CoPA, EMNLP 2025](https://aclanthology.org/2025.emnlp-main.433/): LLM-based
-  paraphrase attacks in a different detection task.
-- [JUDGE-BENCH, ACL 2025](https://aclanthology.org/2025.acl-short.20/): variation
-  in judge reliability across evaluation tasks.
-- [FactRot, EMNLP 2026](https://aclanthology.org/2026.emnlp-main.2472v2.pdf):
-  human validation of a rewrite judge, including source-clustered uncertainty.
+Freeze the attack configurations, annotation guideline and selection rules before
+the test run. Retain every distinct successful variant accepted by the final
+review process, preserving per-condition paths and provenance. No adversarial
+test set or human-based ASR has been produced yet.
