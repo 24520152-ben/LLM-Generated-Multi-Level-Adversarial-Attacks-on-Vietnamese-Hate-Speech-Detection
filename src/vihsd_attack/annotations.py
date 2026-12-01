@@ -1,4 +1,4 @@
-"""Read self-contained candidate rows and deduplicate prediction-flipping paths."""
+"""Prepare readable prediction-flipping paths for annotation."""
 
 import csv
 import re
@@ -11,7 +11,7 @@ INPUT_FIELDS = ["source_id", "original", "original_label", "candidate", "path"]
 
 
 def input_key(row: dict) -> tuple[str, str]:
-    """Match one source and edit path across independent judge files."""
+    """Match one source and edit path across annotation files."""
     return row["source_id"], row["path"]
 
 
@@ -115,7 +115,7 @@ def prepare_inputs(
     output = (
         Path(output_file)
         if output_file
-        else default_artifact_root() / "judges_validation" / "judge_inputs.csv"
+        else default_artifact_root() / "annotations" / "judge_inputs.csv"
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", newline="", encoding="utf-8") as f:
@@ -147,7 +147,7 @@ def load_inputs(path: str | Path) -> list[dict]:
     seen, sources = set(), {}
     for row in rows:
         if None in row or any(not value or not value.strip() for value in row.values()):
-            raise ValueError("Incomplete judge input")
+            raise ValueError("Incomplete annotation input")
         key = input_key(row)
         parts = row["path"].split(" -> ")
         source = (row["original"], row["original_label"])
@@ -158,13 +158,16 @@ def load_inputs(path: str | Path) -> list[dict]:
             or "\r" in row["path"]
             or any(
                 not re.fullmatch(rf"{i}\. \[[CWS]\] .+", part)
+                or not part.split("] ", 1)[-1].strip()
                 for i, part in enumerate(parts, 1)
             )
             or parts[-1].split("] ", 1)[-1] != _inline(row["candidate"])
             or key in seen
         ):
-            raise ValueError(f"Invalid or duplicated judge input: {row['source_id']}")
+            raise ValueError(
+                f"Invalid or duplicated annotation input: {row['source_id']}"
+            )
         seen.add(key)
     if not rows:
-        raise ValueError("Judge input CSV is empty")
+        raise ValueError("Annotation input CSV is empty")
     return rows
