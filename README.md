@@ -446,8 +446,11 @@ The input has five columns:
 `source_id,original,original_label,candidate,path`.
 Each annotator file keeps those five columns and adds only
 `candidate_label,valid`. Candidate labels are CLEAN/OFFENSIVE/HATE/UNSURE;
-validity is YES/NO/UNSURE. Label the final variant without exposing source gold
-labels or classifier predictions, then apply the source-label preservation check.
+GPT draft validity is YES/NO/UNSURE. Human reviewers can additionally assign
+SOURCE_LABEL_ERROR after confirming that the original comment is mislabeled;
+it is a final source-eligibility decision, not a tentative GPT flag. During GPT
+drafting, label the final variant without exposing source gold labels or classifier
+predictions, then apply the source-label preservation check.
 Meaning is checked against the original; mode compliance is checked at every step.
 
 `path` uses numbered steps such as `1. [W] intermediate -> 2. [C] final`.
@@ -460,10 +463,23 @@ Each annotator has one file directly under `artifacts/annotations/`:
 `annotator-a.csv`, `annotator-b.csv` or `annotator-c.csv`. GPT fills the
 initial labels, then the annotator reads and edits `candidate_label` and `valid`
 directly in that same file. No separate `reviewed.csv` or status column is needed.
+The existing three drafts can be reviewed under the updated guideline without
+rerunning GPT. The model/rubric resume restriction applies to new GPT drafting,
+not to the human edits in the assigned file.
+Keep `original_label` unchanged. A reviewer who confirms a source-label error marks
+all paths for that source in their own file as SOURCE_LABEL_ERROR, while assigning
+each final candidate's label from its content. After adjudication, confirmed
+source errors are excluded from both numerator and denominator of each affected
+ASR condition and reported separately. Review all 108 sampled source IDs, including
+non-flipping sources, before describing the full denominator as human-verified;
+the annotation pool covers only the 62 sources that produced flips.
 Preserve the five source columns and do not rerun GPT over human edits. Annotators
 submit their own files before inspecting each other's votes. Agreement is measured
 from those completed files **before** discussion/adjudication, separately for
-candidate label and validity. Report the procedure as **LLM-assisted annotation with human
+candidate label and validity. Include SOURCE_LABEL_ERROR as a fourth validity
+category and report source-level error agreement separately; repeated paths for
+one source do not provide independent source judgments. The draft statistics above
+remain results from the earlier three-category rubric. Report the procedure as **LLM-assisted annotation with human
 review** once that step has actually happened, stating that reviewers saw GPT
 suggestions. Human review and human agreement measurement have not been performed.
 Current agreement statistics above describe the three Codex drafts only; no final
