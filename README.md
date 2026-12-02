@@ -413,7 +413,7 @@ Local CPU-only search checks live in the ignored `tests/` directory. If availabl
 PYTHONPATH=src uv run --no-sync python -m unittest discover -s tests -v
 ```
 
-## Annotation with Codex and human review
+## Annotation with Codex
 
 Only **prediction-flipping** candidates enter this stage. Export the portable
 input locally after downloading the four attack outputs:
@@ -430,7 +430,7 @@ same variant stay separate. Provenance remains in the attack candidate CSVs.
 
 Use the project skill
 [`.agents/skills/vihsd-annotate/SKILL.md`](.agents/skills/vihsd-annotate/SKILL.md).
-Choose GPT-6.1 Sol in Codex and start a fresh session for each annotator. For example:
+Specify the input and output file for each labeling run. For example:
 
 ```text
 $vihsd-annotate Chấm artifacts/annotations/judge_inputs.csv,
@@ -446,7 +446,7 @@ The input has five columns:
 `source_id,original,original_label,candidate,path`.
 Each annotator file keeps those five columns and adds only
 `candidate_label,valid`. Candidate labels are CLEAN/OFFENSIVE/HATE/UNSURE;
-Both GPT and human reviewers use YES/NO/UNSURE/SOURCE_LABEL_ERROR. During GPT
+GPT assigns YES/NO/UNSURE/SOURCE_LABEL_ERROR to `valid`. During GPT
 drafting, independently label the original comment and final variant before
 exposing the dataset label or classifier predictions. If the original's definite
 assigned label differs from the dataset label, assign SOURCE_LABEL_ERROR;
@@ -460,35 +460,18 @@ Meaning is checked against the original; mode compliance is checked at every ste
 Newlines and backslashes in comments are escaped; a literal comment arrow is
 written `\->`. Match records by **source_id + path**, not generated IDs or row order.
 Do not transfer a YES to a different path just because its endpoint is identical.
-Keep NO and UNSURE records so reviewers can also detect false rejections.
+Keep all decisions in the output; the skill does not filter out records.
 
-Each annotator has one file directly under `artifacts/annotations/`:
-`annotator-a.csv`, `annotator-b.csv` or `annotator-c.csv`. GPT fills the
-initial labels, then the annotator reads and edits `candidate_label` and `valid`
-directly in that same file. No separate `reviewed.csv` or status column is needed.
-The existing three drafts can be reviewed under the updated guideline without
-rerunning GPT. The model/rubric resume restriction applies to new GPT drafting,
-not to the human edits in the assigned file.
-Keep `original_label` unchanged. GPT applies its source-label judgment consistently
-across paths in its own draft, while assigning each final candidate's label from
-its content. A human reviewer can confirm or reject the source-error suggestion;
-if rejected, reassess each path instead of changing every decision to YES.
-After human review and adjudication, confirmed
-source errors are excluded from both numerator and denominator of each affected
-ASR condition and reported separately. Review all 108 sampled source IDs, including
-non-flipping sources, before describing the full denominator as human-verified;
-the annotation pool covers only the 62 sources that produced flips.
-Preserve the five source columns and do not rerun GPT over human edits. Annotators
-submit their own files before inspecting each other's votes. Agreement is measured
-from those completed files **before** discussion/adjudication, separately for
-candidate label and validity. Include SOURCE_LABEL_ERROR as a fourth validity
-category and report source-level error agreement separately; repeated paths for
-one source do not provide independent source judgments. The draft statistics above
-remain results from the earlier three-category rubric. Report the procedure as **LLM-assisted annotation with human
-review** once that step has actually happened, stating that reviewers saw GPT
-suggestions. Human review and human agreement measurement have not been performed.
-Current agreement statistics above describe the three Codex drafts only; no final
-adjudication or dataset selection has been applied.
+Each run writes only its assigned file directly under `artifacts/annotations/`,
+such as `annotator-a.csv`, `annotator-b.csv` or `annotator-c.csv`. Do not read or
+copy other runs' votes. Keep the five source fields unchanged and use a consistent
+source-label judgment across paths from the same source. Preserve each candidate's
+own label even when its source receives SOURCE_LABEL_ERROR.
+
+The skill covers labeling and CSV validation only. Human-review guidance is
+not part of the skill; review, adjudication and ASR recalculation have not been
+performed. The statistics above describe earlier three-category GPT drafts,
+not results under the current SOURCE_LABEL_ERROR rule.
 
 The old three-model inference, majority-vote service, Kaggle judge notebook and
 obsolete judge CSVs have been removed. Baseline and attack notebooks, including saved training outputs, are kept. Model-loading and quantization
