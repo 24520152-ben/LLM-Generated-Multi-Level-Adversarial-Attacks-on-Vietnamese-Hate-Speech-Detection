@@ -446,11 +446,14 @@ The input has five columns:
 `source_id,original,original_label,candidate,path`.
 Each annotator file keeps those five columns and adds only
 `candidate_label,valid`. Candidate labels are CLEAN/OFFENSIVE/HATE/UNSURE;
-GPT draft validity is YES/NO/UNSURE. Human reviewers can additionally assign
-SOURCE_LABEL_ERROR after confirming that the original comment is mislabeled;
-it is a final source-eligibility decision, not a tentative GPT flag. During GPT
-drafting, label the final variant without exposing source gold labels or classifier
-predictions, then apply the source-label preservation check.
+Both GPT and human reviewers use YES/NO/UNSURE/SOURCE_LABEL_ERROR. During GPT
+drafting, independently label the original comment and final variant before
+exposing the dataset label or classifier predictions. If the original's definite
+assigned label differs from the dataset label, assign SOURCE_LABEL_ERROR;
+an uncertain original label yields UNSURE. A candidate-label mismatch alone does
+not establish a source-label error. Keep the original's assigned label within the
+evaluation; no extra CSV column is added. GPT source-error decisions remain
+suggestions for human review. Otherwise apply the source-label preservation check.
 Meaning is checked against the original; mode compliance is checked at every step.
 
 `path` uses numbered steps such as `1. [W] intermediate -> 2. [C] final`.
@@ -466,9 +469,11 @@ directly in that same file. No separate `reviewed.csv` or status column is neede
 The existing three drafts can be reviewed under the updated guideline without
 rerunning GPT. The model/rubric resume restriction applies to new GPT drafting,
 not to the human edits in the assigned file.
-Keep `original_label` unchanged. A reviewer who confirms a source-label error marks
-all paths for that source in their own file as SOURCE_LABEL_ERROR, while assigning
-each final candidate's label from its content. After adjudication, confirmed
+Keep `original_label` unchanged. GPT applies its source-label judgment consistently
+across paths in its own draft, while assigning each final candidate's label from
+its content. A human reviewer can confirm or reject the source-error suggestion;
+if rejected, reassess each path instead of changing every decision to YES.
+After human review and adjudication, confirmed
 source errors are excluded from both numerator and denominator of each affected
 ASR condition and reported separately. Review all 108 sampled source IDs, including
 non-flipping sources, before describing the full denominator as human-verified;
