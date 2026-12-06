@@ -63,8 +63,8 @@ now contain human-reviewed decisions, including SOURCE_LABEL_ERROR.
 
 Q=55/G=80 preserves all 48 full-budget source-level flip counts on these samples,
 but removes 253 distinct flipping paths. This is a retrospective observation,
-not the selected test configuration. Keep pool diversity and validity alongside
-ASR when selecting hyperparameters. At MIX beam 5, human-reviewed ViSoBERT successes
+not the selected test configuration. Test settings below use human-reviewed ASR
+over the complete saved grid. At MIX beam 5, human-reviewed ViSoBERT successes
 increase from 9/28 at Q=55/G=80 to 10/28 at Q=G=90 despite unchanged raw flips.
 
 The Vietnamese ACL-style draft is [main.tex](artifacts/paper/main.tex), with
@@ -105,6 +105,31 @@ annotation pool and have not had their source labels audited. These are
 descriptive ASRs with incomplete source-label audit coverage, not full-validation
 macro-F1 or a robustness ranking across classifiers.
 See [proposal §6.4](project_proposal.md#64-codex-assisted-annotation).
+
+## Selected test search settings
+
+For each classifier, select one `(beam, Q, G)` shared by C/W/S/MIX from all
+**4,860 saved triples**: beam ∈ {1,3,5}, Q=1…90 and G=5,10,…90. Maximize mean
+valid ASR across the four modes; break ties by smaller G, then Q, then beam.
+The three displayed budget landmarks are summaries, not the selection space.
+
+| Classifier | Beam | Q | G | Validation MIX ASR |
+|---|---:|---:|---:|---:|
+| SVM | 5 | 43 | 80 | 8/27 (29.63%) |
+| PhoBERT | 3 | 38 | 60 | 11/28 (39.29%) |
+| ViSoBERT | 5 | 52 | 90 | 10/28 (35.71%) |
+| XLM-R | 3 | 29 | 50 | 11/26 (42.31%) |
+
+Each selected triple retains the per-mode valid success counts from beam=5,
+Q=G=90. Selection optimizes source-level ASR, not pool size; G is a generation
+budget proxy, not measured runtime. Saved prefixes share trajectories.
+
+Freeze these search settings before test, keeping Qwen3-14B NF4 4-bit, prompts,
+filters, seed 42, five candidates per call and at most two rounds. Budgets can
+stop a search before round two is fully expanded. Do not retune on test.
+The small validation samples and pre-adjudication votes limit generalization;
+test sample size, source IDs and annotation scope remain to be decided.
+Test attacks have not started. See [proposal §6.5](project_proposal.md#65-cấu-hình-tìm-kiếm-cho-test).
 
 ## Run on Kaggle
 
@@ -392,7 +417,8 @@ comparison. Obsolete judge outputs and the small Codex check have been removed.
 The current annotation directory contains the full input and three human-reviewed
 files; the analysis notebook validates their format before computing metrics.
 Keep the notebook options and source revision with the experiment when reporting
-results. Choose the shared configuration on validation before attacking test.
+results. Use the selected per-classifier search settings above for all four modes
+when test scope is finalized.
 
 The query-budget landmarks 10/50/100 and width 5 follow
 [TREPAT, EMNLP 2025, Sections 3.4–4](https://aclanthology.org/2025.emnlp-main.1405.pdf).
@@ -484,7 +510,7 @@ The old three-model inference, majority-vote service, Kaggle judge notebook and
 obsolete judge CSVs have been removed. Baseline and attack notebooks, including saved training outputs, are kept. Model-loading and quantization
 dependencies are still required by the attacker.
 
-Freeze the attack configurations, annotation guideline and selection rules before
-the test run. Retain every distinct successful variant accepted by the final
+The search configurations are selected above; finalize the annotation guideline
+and dataset selection rules before the test run. Retain every distinct successful variant accepted by the final
 review process, preserving per-condition paths and provenance. No adversarial
 test set has been produced yet; current ASRs use human-reviewed votes before adjudication.

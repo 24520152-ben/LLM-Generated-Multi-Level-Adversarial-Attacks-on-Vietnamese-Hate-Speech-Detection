@@ -202,13 +202,13 @@ def _attack_tables(directory, inputs, accepted, flagged, budgets):
         available = {
             (int(row["query_budget"]), int(row["generation_budget"])) for row in results
         }
-        if set(budgets) - available:
+        if budgets is not None and set(budgets) - available:
             raise ValueError(
                 f"Missing Q/G budgets in {path.parent}: {set(budgets) - available}"
             )
         for row in results:
             q, g = int(row["query_budget"]), int(row["generation_budget"])
-            if (q, g) not in budgets:
+            if budgets is not None and (q, g) not in budgets:
                 continue
             condition = row["mode"], int(row["beam_width"])
             group = sources[condition]
@@ -246,6 +246,48 @@ def _attack_tables(directory, inputs, accepted, flagged, budgets):
     return output, sampled
 
 
+def select_attack_configs(rows):
+    """Maximize mean valid-ASR across modes; break ties by G, Q, then beam."""
+    groups, model_modes, model_sizes = (
+        defaultdict(list),
+        defaultdict(set),
+        defaultdict(set),
+    )
+    for row in rows:
+        model = row["model"]
+        groups[model, row["beam"], row["Q"], row["G"]].append(row)
+        model_modes[model].add(row["mode"])
+        model_sizes[model].add(row["samples"])
+    choices = defaultdict(list)
+    for (model, beam, q, g), modes in groups.items():
+        if len(model_sizes[model]) != 1 or min(model_sizes[model]) <= 0:
+            raise ValueError(f"Selection needs a fixed positive denominator: {model}")
+        if (
+            len(modes) != len(model_modes[model])
+            or {r["mode"] for r in modes} != model_modes[model]
+        ):
+            raise ValueError(
+                f"Selection needs every mode for each configuration: {model}"
+            )
+        # Fixed mode count and denominator make integer totals equivalent to mean ASR.
+        score = sum(row["valid_flips"] for row in modes)
+        choices[model].append((score, g, q, beam))
+    selected = []
+    for model, options in sorted(choices.items()):
+        score, g, q, beam = min(options, key=lambda x: (-x[0], *x[1:]))
+        n = next(iter(model_sizes[model]))
+        selected.append(
+            {
+                "model": model,
+                "beam": beam,
+                "Q": q,
+                "G": g,
+                "mean_valid_ASR": score / (len(model_modes[model]) * n),
+            }
+        )
+    return selected
+
+
 def _write_csv(path, rows):
     """Save a numeric result table."""
     with path.open("w", newline="", encoding="utf-8") as stream:
@@ -273,7 +315,7 @@ def analyze_annotations(
         budgets: Saved Q/G prefixes to compare.
 
     Returns:
-        Three paper tables and input counts; source files are unchanged.
+        Paper tables, selected attack settings and counts; source files are unchanged.
     """
     budgets = tuple(map(tuple, budgets))
     if not budgets:
@@ -282,9 +324,19 @@ def analyze_annotations(
     print("Computing agreement and ASR...", file=sys.stderr, flush=True)
     agreement = _agreement_tables(inputs, reviews, bootstrap, seed)
     accepted, flagged = _selections(reviews, errors)
-    attacks, sampled = _attack_tables(
-        Path(attack_dir), inputs, accepted, flagged, budgets
+    all_attacks, sampled = _attack_tables(
+        Path(attack_dir), inputs, accepted, flagged, None
     )
+    for model in {row["model"] for row in all_attacks}:
+        available = {
+            (row["Q"], row["G"]) for row in all_attacks if row["model"] == model
+        }
+        if set(budgets) - available:
+            raise ValueError(
+                f"Missing Q/G budgets for {model}: {set(budgets) - available}"
+            )
+    selection = select_attack_configs(all_attacks)
+    attacks = [row for row in all_attacks if (row["Q"], row["G"]) in budgets]
     indexed = {input_key(row): row for row in inputs}
     pool = [
         {
@@ -302,6 +354,7 @@ def analyze_annotations(
         "agreement": agreement,
         "pool": pool,
         "attacks": attacks,
+        "selection": selection,
         "counts": {
             "paths": len(inputs),
             "pairs": len({(row["source_id"], row["candidate"]) for row in inputs}),

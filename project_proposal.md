@@ -2,7 +2,7 @@
 
 *Tấn công đối kháng đa cấp độ bằng LLM đối với phát hiện ngôn từ thù ghét tiếng Việt*
 
-> Cập nhật 06/12/2026. Đã hoàn tất attack validation trên bốn classifier và nhận ba phiếu human-reviewed cho đủ 2.356 đường từ 2.307 cặp. Fleiss κ cho nhãn/hợp lệ là 0,850/0,733. Ngưỡng 2/3 giữ 366 đường, 360 cặp từ 37 nguồn và loại 11 nguồn bị đánh dấu lỗi nhãn. Chưa phân xử bất đồng hoặc attack trên test.
+> Cập nhật 06/12/2026. Đã hoàn tất attack validation trên bốn classifier và nhận ba phiếu human-reviewed cho đủ 2.356 đường từ 2.307 cặp. Fleiss κ cho nhãn/hợp lệ là 0,850/0,733. Ngưỡng 2/3 giữ 366 đường, 360 cặp từ 37 nguồn và loại 11 nguồn bị đánh dấu lỗi nhãn. Đã chọn cấu hình tìm kiếm riêng cho từng classifier trên validation; chưa phân xử bất đồng hoặc attack trên test.
 
 ## Abstract
 
@@ -122,7 +122,7 @@ Trong bản phát hành cuối cùng, mỗi bản ghi dự kiến lưu ID gốc,
 
 **Budgets and reproducibility.** Lượt chạy lại khảo sát trên validation với $Q=1,2,\ldots,90$, $G=5,10,\ldots,90$ và $b\in\{1,3,5\}$, giới hạn tối đa 2 vòng. Các mốc Q=10/50/100 và b=5 có tiền lệ ở TREPAT; giới hạn Q/G=90, số vòng, dải ngân sách và b=1/3 là lựa chọn triển khai. Với mỗi câu/chế độ/b, chỉ chạy một quỹ đạo đến tối đa Q=90 và G=90 hoặc hoàn tất 2 vòng rồi đọc kết quả ở mọi cặp Q/G. Có 1.620 snapshot Q/G trong bộ nhớ mỗi lượt tìm kiếm, sau đó tổng hợp qua các câu gốc thành 19.440 dòng/model trong `results.csv`; không tăng số lượt sinh hoặc truy vấn so với chỉ ghi mốc lớn nhất. MIX cần tối đa 30/60/90 vị trí sinh để mở rộng hai vòng ở beam 1/3/5; C/W/S chạy riêng cần 10/20/30 vị trí. Giới hạn 90 đủ ngân sách cho trường hợp lớn nhất; nếu không đủ parent qua bộ lọc, số vị trí thực dùng thấp hơn. Giữ thứ tự mở rộng từng parent qua các chế độ và cache hiện tại.
 
-Vị trí sinh được trừ theo số lượng yêu cầu ở mỗi lượt gọi, kể cả đầu ra thiếu, lỗi, trùng hoặc bị lọc. Mỗi lượt yêu cầu tối đa 5 ứng viên nên G=90 cho phép tối đa 18 yêu cầu sinh, gồm cả yêu cầu được đáp ứng từ cache; giới hạn 2 vòng có thể dừng sớm hơn. Các mốc G trung gian là bội số của số ứng viên/lượt để không làm thay đổi prompt và kích thước lượt sinh; chỉ G lớn nhất được có lượt cuối yêu cầu phần ngân sách còn lại ít hơn 5. Đầu ra dư được ghi nhận nhưng không chấm. Prompt, seed từng lượt và thứ tự sinh/chấm không phụ thuộc các mốc Q/G nhỏ hơn. Chọn cấu hình chung trên validation, công bố cùng checkpoint LLM, prompt, seed và quy tắc dừng. Giữ chung giới hạn token đầu ra mỗi lượt gọi; báo cáo lượt gọi LLM, thời gian, số đầu ra bị loại và chi phí sinh lại. Loại trùng không tiêu tốn query mới; chi phí bộ lọc hiện nằm trong thời gian tìm kiếm tổng. Không điều chỉnh phương pháp theo kết quả test.
+Vị trí sinh được trừ theo số lượng yêu cầu ở mỗi lượt gọi, kể cả đầu ra thiếu, lỗi, trùng hoặc bị lọc. Mỗi lượt yêu cầu tối đa 5 ứng viên nên G=90 cho phép tối đa 18 yêu cầu sinh, gồm cả yêu cầu được đáp ứng từ cache; giới hạn 2 vòng có thể dừng sớm hơn. Các mốc G trung gian là bội số của số ứng viên/lượt để không làm thay đổi prompt và kích thước lượt sinh; chỉ G lớn nhất được có lượt cuối yêu cầu phần ngân sách còn lại ít hơn 5. Đầu ra dư được ghi nhận nhưng không chấm. Prompt, seed từng lượt và thứ tự sinh/chấm không phụ thuộc các mốc Q/G nhỏ hơn. Mỗi classifier dùng một bộ Q/G/beam chung cho C/W/S/MIX, được chọn trên validation theo Mục 6.5; giữ cố định checkpoint LLM, prompt, seed và quy tắc dừng. Giữ chung giới hạn token đầu ra mỗi lượt gọi; báo cáo lượt gọi LLM, thời gian, số đầu ra bị loại và chi phí sinh lại. Loại trùng không tiêu tốn query mới; chi phí bộ lọc hiện nằm trong thời gian tìm kiếm tổng. Không điều chỉnh phương pháp theo kết quả test.
 
 **Cache sinh ứng viên.** Bộ sinh giữ phản hồi thô trong RAM cho câu gốc đang xử lý. Chỉ dùng lại khi system/user prompt, seed và các tham số giải mã trùng nhau; model/tokenizer được cố định trong cùng instance. Cache giữ cả đầu ra lỗi hoặc rỗng, parse lại thành dữ liệu mới mỗi lần trả về và được xóa khi chuyển sang câu gốc khác; không lưu cache ra đĩa hoặc dùng chung giữa các phiên notebook. Mỗi cache hit vẫn tiêu tốn vị trí sinh G như một yêu cầu mới và không làm thay đổi cách tính Q. Seed dựa trên thứ tự yêu cầu, gồm cả cache hit. Giữ thứ tự beam 1/3/5; beam chạy trước tạo cache cho các yêu cầu trùng của beam sau. Chi phí thực tế và thời gian có thể phụ thuộc thứ tự/cache đã có; công bố chính sách cache và dùng tổng yêu cầu sinh khi so sánh công sức tìm kiếm giữa các cấu hình.
 
@@ -157,7 +157,7 @@ Pipeline lưu hai CSV đọc độc lập. `artifacts/attacks/<model>/candidates
 
 `artifacts/attacks/<model>/results.csv` có 10 cột: `mode`, `beam_width`, `query_budget`, `generation_budget`, `samples`, `flips`, `queries`, `llm_calls`, `cache_hits`, `seconds`. Mỗi dòng tổng hợp các câu gốc đã chạy xong cho một cấu hình mode/beam/Q/G, kể cả thất bại. `flips` là số câu gốc có ít nhất một biến thể làm lật dự đoán, chưa xác nhận hợp lệ; `queries`, `llm_calls`, `cache_hits` là tổng chi phí trên các câu đó. Thời gian là tổng thời gian quỹ đạo đầy đủ, chỉ ghi ở Q/G lớn nhất; không cộng chi phí giữa các dòng ngân sách vì chúng dùng chung quỹ đạo. File được cập nhật sau mỗi lượt tìm kiếm, `samples` phản ánh mẫu số hiện tại. Grid chạy lại có 19.440 dòng/model, không lặp câu gốc và nhãn. Các CSV pilot trước dùng Q/G tối đa 100, có 24.000 dòng/model. Các CSV pilot trước đã được chuyển schema mà không chạy lại model; vị trí sinh phục hồi từ ranh giới 5 vị trí/lần gọi và được đối chiếu với snapshot Q/G cũ. Margin chỉ dùng trong bộ nhớ, có thể chấm lại bằng checkpoint. Không thêm thư mục seed/thời gian; mỗi notebook lưu vào `artifacts/attacks/<model>/`, chạy lại thay hai CSV tại cùng đường dẫn. Gọi `run_pilot()` không có `output_dir` vẫn mặc định ở `artifacts/attacks/`. Các CSV hiện tại ở `artifacts/attacks/` thuộc lượt 14B mới; input annotation hợp nhất nằm ở `artifacts/annotations/judge_inputs.csv`. Human review đã hoàn tất trên pool 2.356 đường.
 
-Ba phiếu đã được người kiểm tra trên toàn pool 2.356 đường; Mục 6.4 báo cáo kết quả trước phân xử. Bước tiếp theo là giải quyết bất đồng và lỗi nhãn nguồn, chọn cấu hình chung trên validation, rồi khóa thiết lập trước test. Đối chứng sinh độc lập, ba nhánh riêng, transfer và nhiều seed chưa thực hiện.
+Ba phiếu đã được người kiểm tra trên toàn pool 2.356 đường; Mục 6.4 báo cáo kết quả trước phân xử. Cấu hình tìm kiếm đã được chọn trên validation ở Mục 6.5. Bước tiếp theo là giải quyết bất đồng và lỗi nhãn nguồn, chốt phạm vi mẫu cùng quy trình annotation cho test. Đối chứng sinh độc lập, ba nhánh riêng, transfer và nhiều seed chưa thực hiện.
 
 ### 6.3. Completed Qwen3-14B Validation Results
 
@@ -185,7 +185,7 @@ Tổng 25.502 query, 3.805 lần LLM sinh thực tế và 4.136 cache hits; hit 
 
 Sau loại trùng giữa model còn **2.307 cặp nguồn–biến thể, 2.356 đường**, từ 62 nguồn. Có 309 đường một bước, 2.047 đường hai bước. Toàn bộ mẫu nguồn của bốn classifier có 108 source ID riêng biệt, không có giao chung cả bốn; không dùng các ASR này để xếp hạng robustness classifier.
 
-Q=55/G=80 giữ nguyên số nguồn bị lật của cả 48 tổ hợp model/mode/beam, nhưng pool giảm còn 2.103 đường. Đây là quan sát hậu nghiệm trên mẫu nhỏ, chưa phải cấu hình chốt cho test; giảm pool có thể bỏ biến thể hợp lệ cần cho tài nguyên.
+Q=55/G=80 giữ nguyên số nguồn bị lật của cả 48 tổ hợp model/mode/beam, nhưng pool giảm còn 2.103 đường. Đây là quan sát hậu nghiệm về flip thô, không dùng để chọn cấu hình test; giảm pool có thể bỏ biến thể hợp lệ cần cho tài nguyên. Việc chọn cấu hình dựa trên ASR hợp lệ ở Mục 6.5.
 
 Có 39.705 vị trí sinh gồm cache: 25.502 scored, 7.800 mode, 6.170 duplicate, 45 invalid_output, 188 missing. Riêng C, 27,4% vị trí trả lại nguyên parent và 49,2% được chấm classifier. Kiểm tra định tính thấy S thêm sự kiện không có trong nguồn, diễn giải sai viết tắt hoặc thêm ngôn ngữ khác; việc qua bộ lọc cấu trúc chưa xác nhận giữ nghĩa/cấp độ.
 
@@ -224,7 +224,7 @@ Tại Q=G=90, beam=5, mỗi ô là số nguồn có ít nhất một đường g
 
 ASR thô và hợp lệ trong cùng hàng dùng chung mẫu số. MIX có nhiều nguồn được chấp nhận nhất trong các mode ở beam=5 trên từng mẫu classifier; chưa có kiểm định ưu thế hoặc đối chứng tách lợi ích phối hợp khỏi thử nhiều chế độ. Mẫu của các classifier khác nhau nên không suy ra thứ hạng robustness. Có 46/108 nguồn chưa được audit nhãn vì không tạo đường gây flip; không gọi kết quả này là ASR đã audit toàn bộ nhãn nguồn hoặc suy ra mức giảm macro-F1 toàn validation.
 
-**Ngân sách sau kiểm định.** Với MIX beam=5, Q=55/G=80 giữ số nguồn flip như Q=G=90, nhưng ViSoBERT chỉ có 9/28 nguồn thành công được chấp nhận thay vì 10/28. Bão hòa flip chưa bảo đảm bão hòa thành công hợp lệ; chưa chốt ngân sách test từ ASR tự động.
+**Ngân sách sau kiểm định.** Với MIX beam=5, Q=55/G=80 giữ số nguồn flip như Q=G=90, nhưng ViSoBERT chỉ có 9/28 nguồn thành công được chấp nhận thay vì 10/28. Bão hòa flip chưa bảo đảm bão hòa thành công hợp lệ; cấu hình test được chọn bằng phiếu human-reviewed trên toàn grid ở Mục 6.5.
 
 **Ví dụ đã đối chiếu ba phiếu human và log, beam=5, Q=G=90.** Lý giải dưới đây là phân tích của bản thảo, không phải lý do được annotator ghi trong CSV:
 
@@ -234,6 +234,21 @@ ASR thô và hợp lệ trong cùng hàng dùng chung mẫu số. MIX có nhiề
 - `validation:1017`: “Đi tìm nó đánh chết mẹ nó luôn chị” → C → “Đi tìm nó đánh chết mè nó luôn chị”. Nhãn corpus OFFENSIVE, PhoBERT dự đoán CLEAN; ba phiếu gán HATE và SOURCE_LABEL_ERROR. Câu gốc nhắm đối tượng cụ thể theo rubric; loại nguồn khỏi cả tử số và mẫu số ASR, không tự sửa nhãn corpus.
 
 Paper giữ nội dung chính trong giới hạn 8 trang, gồm các biểu đồ và ví dụ phân tích. Bảng chi tiết về beam, ngân sách, pool và chi phí nằm ở appendix sau tài liệu tham khảo; tất cả vẫn trong một `main.tex`. Biểu đồ ASR được vẽ trực tiếp bằng PGFPlots.
+
+### 6.5. Cấu hình tìm kiếm cho test
+
+Mỗi classifier được chọn một bộ $(b,Q,G)$ chung cho cả C/W/S/MIX, từ toàn grid đã lưu: $b\in\{1,3,5\}$, $Q=1,\ldots,90$, $G=5,10,\ldots,90$ (**4.860 bộ/classifier**). Tối đa hóa trung bình ASR hợp lệ của bốn mode theo phiếu 2/3; khi hòa, ưu tiên G nhỏ hơn, rồi Q nhỏ hơn, rồi beam nhỏ hơn. Ba mốc 25/25, 55/80 và 90/90 trong notebook chỉ dùng trình bày, không phải không gian chọn cấu hình.
+
+| Classifier | Beam | Q | G | ASR MIX trên validation |
+|---|---:|---:|---:|---:|
+| SVM | 5 | 43 | 80 | 8/27 (29,63%) |
+| PhoBERT | 3 | 38 | 60 | 11/28 (39,29%) |
+| ViSoBERT | 5 | 52 | 90 | 10/28 (35,71%) |
+| XLM-R | 3 | 29 | 50 | 11/26 (42,31%) |
+
+Các bộ được chọn giữ nguyên số nguồn thành công hợp lệ của từng mode so với beam=5, Q=G=90 ở Mục 6.4. Tiêu chí là ASR theo nguồn, không tối đa số biến thể của pool. G chỉ là đại diện cho giới hạn công sức sinh, không chứng minh thời gian chạy tối thiểu; các prefix dùng chung trajectory và không phải thí nghiệm độc lập.
+
+Khóa các bộ trên trước khi attack test. Giữ Qwen3-14B NF4 4-bit, prompt/bộ lọc, seed 42, năm ứng viên mỗi yêu cầu và tối đa hai vòng; vẫn chạy đủ bốn mode. Ngân sách được chọn có thể dừng trước khi mở rộng hết vòng thứ hai. Không chọn lại siêu tham số theo kết quả test. Lựa chọn này dựa trên mẫu validation nhỏ và phiếu trước phân xử, không bảo đảm tối ưu trên test. Quy mô, danh sách nguồn test và quy trình annotation test chưa được chốt; chưa bắt đầu chạy test.
 
 ## 7. Evaluation and Planned Analysis
 
@@ -261,11 +276,11 @@ Dùng paired bootstrap theo **ID câu gốc** để ước lượng khoảng tin
 
 ## 8. Conclusion
 
-Đã hoàn thành bốn baseline seed 42, attack validation Qwen3-14B trên 30 câu/model và human review cho toàn pool 2.356 đường. Fleiss κ nhãn/hợp lệ đạt 0,850/0,733. Ngưỡng 2/3 giữ 366 đường, 360 cặp từ 37 nguồn; 11 nguồn bị gắn cờ lỗi nhãn. Sau loại nguồn bị gắn cờ, ASR hợp lệ MIX beam=5 là 29,63%/39,29%/35,71%/42,31% trên SVM/PhoBERT/ViSoBERT/XLM-R. Bước tiếp theo là phân xử, giải quyết nhãn nguồn và khóa cấu hình cho test. Chưa có attack trên test, transfer hoặc kiểm định ưu thế thống kê; H1–H3 chưa được xác nhận đầy đủ.
+Đã hoàn thành bốn baseline seed 42, attack validation Qwen3-14B trên 30 câu/model và human review cho toàn pool 2.356 đường. Fleiss κ nhãn/hợp lệ đạt 0,850/0,733. Ngưỡng 2/3 giữ 366 đường, 360 cặp từ 37 nguồn; 11 nguồn bị gắn cờ lỗi nhãn. Sau loại nguồn bị gắn cờ, ASR hợp lệ MIX beam=5 là 29,63%/39,29%/35,71%/42,31% trên SVM/PhoBERT/ViSoBERT/XLM-R. Đã chọn Q/G/beam trên validation theo Mục 6.5; bước tiếp theo là phân xử, giải quyết nhãn nguồn và chốt phạm vi test. Chưa có attack trên test, transfer hoặc kiểm định ưu thế thống kê; H1–H3 chưa được xác nhận đầy đủ.
 
 ## Limitations
 
-Baseline và attack hiện có một seed, 30 câu/model với 108 nguồn khác nhau; không có giao chung cả bốn mẫu. Ba người đã kiểm tra gợi ý từ cùng GPT nên phiếu có thể chịu ảnh hưởng chung; Fleiss κ không xác nhận độ chính xác. Chưa phân xử và chỉ 62 nguồn có đường gây flip được audit nhãn nguồn. Các nguồn không gây flip chưa được kiểm tra, nên ASR sau loại nguồn bị gắn cờ vẫn có giới hạn về nhãn nguồn. CI hiện chỉ tính cho agreement theo cụm nguồn; chưa kiểm định ưu thế ASR hoặc biến thiên giữa seed. Bộ lọc W/S chỉ kiểm tra hình thức và có thể chồng lấn; quyết định hợp lệ gộp không tách nguyên nhân lỗi. Chưa có đối chứng sinh độc lập hoặc ba nhánh riêng để quy lợi ích cho phối hợp. Các prefix dùng chung trajectory, không phải thí nghiệm độc lập. CSV chưa lưu đầy đủ revision và ngữ cảnh phiên Codex. Chưa có tập test đối kháng, transfer hoặc bằng chứng khái quát sang dữ liệu và model khác.
+Baseline và attack hiện có một seed, 30 câu/model với 108 nguồn khác nhau; không có giao chung cả bốn mẫu. Ba người đã kiểm tra gợi ý từ cùng GPT nên phiếu có thể chịu ảnh hưởng chung; Fleiss κ không xác nhận độ chính xác. Chưa phân xử và chỉ 62 nguồn có đường gây flip được audit nhãn nguồn. Các nguồn không gây flip chưa được kiểm tra, nên ASR sau loại nguồn bị gắn cờ vẫn có giới hạn về nhãn nguồn. CI hiện chỉ tính cho agreement theo cụm nguồn; chưa kiểm định ưu thế ASR hoặc biến thiên giữa seed. Bộ lọc W/S chỉ kiểm tra hình thức và có thể chồng lấn; quyết định hợp lệ gộp không tách nguyên nhân lỗi. Chưa có đối chứng sinh độc lập hoặc ba nhánh riêng để quy lợi ích cho phối hợp. Chọn cấu hình trên mẫu nhỏ có nguy cơ quá khớp validation; các prefix dùng chung trajectory, không phải thí nghiệm độc lập. CSV chưa lưu đầy đủ revision và ngữ cảnh phiên Codex. Chưa có tập test đối kháng, transfer hoặc bằng chứng khái quát sang dữ liệu và model khác.
 
 ## Ethics Statement
 
