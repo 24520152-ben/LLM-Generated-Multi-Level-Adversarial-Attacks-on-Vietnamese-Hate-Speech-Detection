@@ -128,8 +128,32 @@ Freeze these search settings before test, keeping Qwen3-14B NF4 4-bit, prompts,
 filters, seed 42, five candidates per call and at most two rounds. Budgets can
 stop a search before round two is fully expanded. Do not retune on test.
 The small validation samples and pre-adjudication votes limit generalization;
-test sample size, source IDs and annotation scope remain to be decided.
+the test run samples 30 correctly classified sources per label (90 per classifier)
+from the original 6,680-row test split, using seed 42. Sources are sampled before
+attack and are not replaced when a search fails. Within a classifier, all four
+modes use the same 90 sources; different classifiers can have different sources.
 Test attacks have not started. See [proposal §6.5](project_proposal.md#65-cấu-hình-tìm-kiếm-cho-test).
+
+## Run the test attacks
+
+Each classifier runs its selected triple above, with **360 searches**
+(90 sources × four modes × one beam) and four final Q/G summary rows. These are
+attacks on a sampled test subset, not all 6,680 test sources.
+
+| Classifier | Notebook |
+|---|---|
+| SVM | [attack_test_svm.ipynb](scripts/attack_test_svm.ipynb) |
+| PhoBERT | [attack_test_phobert.ipynb](scripts/attack_test_phobert.ipynb) |
+| ViSoBERT | [attack_test_visobert.ipynb](scripts/attack_test_visobert.ipynb) |
+| XLM-R | [attack_test_xlmr.ipynb](scripts/attack_test_xlmr.ipynb) |
+
+Kaggle outputs go to `/kaggle/working/artifacts/attacks/test/<model>/`;
+validation outputs stay in their existing folders. Send **every prediction-flipping
+path** to annotation, retaining the full edit history. There is no top-one or
+maximum-margin cutoff. After review, retain all distinct valid successful
+variants, with their paths and generating conditions. Failures stay in the ASR
+denominator; do not retune or replace sources based on test results.
+No attack or annotation results from test are available yet.
 
 ## Run on Kaggle
 
@@ -354,9 +378,9 @@ Generation must preserve the supplied source label and meaning; the rubric does
 not authorize relabeling or rewriting the source to fit a label. It guides
 generation but does not certify candidate validity.
 
-The four notebooks save to `artifacts/attacks/<model>/` via `output_dir`, so their
-results do not overwrite one another. A direct `run_pilot()` call without an
-`output_dir` still defaults to `artifacts/attacks/`. Rerunning a model's attack
+The validation notebooks save to `artifacts/attacks/<model>/`; the test notebooks
+save separately to `artifacts/attacks/test/<model>/` via `output_dir`.
+`run_attack()` runs the split in `AttackConfig`. Rerunning a model's attack
 replaces its two CSV files at the same paths:
 
 - **`candidates.csv`** has 12 columns: `source_id`, `original`, `original_label`,
@@ -405,7 +429,7 @@ source has seven valid successful variants, all seven are retained. Margin ranks
 beam expansions; it does not select a single variant for the released dataset.
 Deduplicate by source ID and NFC-normalized variant text, preserving provenance
 and condition-specific validation from every contributing attack. ASR remains
-source-based within each attack condition. For full-test before/after metrics,
+source-based within each attack condition. For before/after metrics on the sampled test sources,
 each source contributes total weight one across its variants, with the original
 retained when no valid successful variant exists. These are construction and
 evaluation rules. Final dataset export and source-label review of the complete
@@ -418,7 +442,7 @@ The current annotation directory contains the full input and three human-reviewe
 files; the analysis notebook validates their format before computing metrics.
 Keep the notebook options and source revision with the experiment when reporting
 results. Use the selected per-classifier search settings above for all four modes
-when test scope is finalized.
+on the 90-source test samples.
 
 The query-budget landmarks 10/50/100 and width 5 follow
 [TREPAT, EMNLP 2025, Sections 3.4–4](https://aclanthology.org/2025.emnlp-main.1405.pdf).
@@ -437,14 +461,21 @@ PYTHONPATH=src uv run --no-sync python -m unittest discover -s tests -v
 
 ## Annotation with Codex
 
-Only **prediction-flipping** candidates enter this stage. Export the portable
-input locally after downloading the four attack outputs:
+Only **prediction-flipping** candidates enter this stage. For the existing
+validation outputs, export the portable input locally with:
 
 ```bash
 PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import prepare_inputs; prepare_inputs("artifacts/attacks")'
 ```
 
-This writes `artifacts/annotations/judge_inputs.csv`. The current validation pool
+After downloading the **test** outputs, prepare a separate input without replacing
+validation annotations:
+
+```bash
+PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import prepare_inputs; prepare_inputs("artifacts/attacks/test", "artifacts/annotations/test/judge_inputs.csv")'
+```
+
+The validation command writes `artifacts/annotations/judge_inputs.csv`. The current validation pool
 has **2,307 distinct source/variant pairs and 2,356 complete edit paths**. Ancestors
 that do not flip the classifier are kept inside paths as context. Identical paths
 shared across classifiers/beam widths are exported once; different paths to the

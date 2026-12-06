@@ -1,4 +1,4 @@
-"""Run a validation-only attack grid and save two CSV files for review."""
+"""Attack a stratified validation/test sample and save two CSVs for review."""
 
 import csv
 import random
@@ -44,8 +44,8 @@ RESULT_FIELDS = [
 ]
 
 
-def run_pilot(config: AttackConfig) -> Path:
-    """Evaluate beam widths on one stratified set of eligible validation rows.
+def run_attack(config: AttackConfig) -> Path:
+    """Run searches on a stratified sample of correctly classified source rows.
 
     Args:
         config: Checkpoint paths, devices, query grid, and generation settings.
@@ -54,7 +54,7 @@ def run_pilot(config: AttackConfig) -> Path:
         Output directory containing candidates.csv and results.csv.
 
     Raises:
-        ValueError: A validation label has too few eligible examples.
+        ValueError: A selected split has too few eligible examples for a label.
     """
     token = _hf_token()
     classifier = load_classifier(config.checkpoint_dir, device=config.classifier_device)
@@ -65,11 +65,12 @@ def run_pilot(config: AttackConfig) -> Path:
         ),
         token=token,
     )
+    examples = getattr(splits, config.split)
     eligible = {label: [] for label in range(len(LABELS))}
     for start in tqdm(
-        range(0, len(splits.validation), 128), desc="Validation eligibility"
+        range(0, len(examples), 128), desc=f"{config.split.title()} eligibility"
     ):
-        chunk = splits.validation[start : start + 128]
+        chunk = examples[start : start + 128]
         scores = classifier.predict_scores([row.text for row in chunk])
         for row, values in zip(chunk, scores, strict=True):
             if max(range(len(values)), key=values.__getitem__) == row.label:
@@ -85,7 +86,7 @@ def run_pilot(config: AttackConfig) -> Path:
     rng.shuffle(sample)
     counts = {LABELS[label]: len(rows) for label, rows in eligible.items()}
     print(
-        f"Attack validation: {len(sample)} rows; "
+        f"Attack {config.split}: {len(sample)} rows; "
         f"Q≤{max(config.query_budgets)}, G≤{max(config.generation_budgets)}, "
         f"rounds≤{config.max_rounds}; eligible counts: {counts}",
         flush=True,
@@ -96,6 +97,8 @@ def run_pilot(config: AttackConfig) -> Path:
         if config.output_dir
         else default_artifact_root() / "attacks"
     )
+    if not config.output_dir and config.split == "test":
+        output_dir /= "test"
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"Saving attacks to {output_dir}", flush=True)
     total = len(sample) * len(config.modes) * len(config.beam_widths)
@@ -160,7 +163,7 @@ def run_pilot(config: AttackConfig) -> Path:
                     summary["seconds"] = round(
                         (summary["seconds"] or 0) + row["seconds"], 3
                     )
-            # Persist completed searches, including partial pilot denominators.
+            # Persist every completed search, including failures.
             results.seek(0)
             results.truncate()
             result_writer.writeheader()

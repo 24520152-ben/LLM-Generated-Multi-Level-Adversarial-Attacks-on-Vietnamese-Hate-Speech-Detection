@@ -1,4 +1,4 @@
-"""LLM generation, beam search, and validation attack settings."""
+"""LLM generation and beam-search settings for validation or test attacks."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class AttackConfig:
-    """Validation settings; Q/G budgets share one trajectory per beam width."""
+    """Attack settings; Q/G budgets share one trajectory per beam width."""
 
     checkpoint_dir: str | Path
     llm_checkpoint: str = "Qwen/Qwen3-14B"
@@ -26,16 +26,19 @@ class AttackConfig:
     temperature: float = 0.7
     top_p: float = 0.8
     top_k: int = 20
-    # Per-step pilot limits; calibrate with manually reviewed validation examples.
+    # Per-step structural limits kept fixed after validation.
     max_char_edits: int = 2
     max_word_spans: int = 2
     max_span_tokens: int = 4  # Letter/number runs, not segmented Vietnamese words.
     dataset_name: str = "sonlam1102/vihsd"
+    split: str = "validation"
     dataset_revision: str | None = None
     output_dir: str | Path | None = None
 
     def __post_init__(self) -> None:
-        """Reject empty grids, invalid modes, and nonpositive pilot settings."""
+        """Reject invalid splits, grids, modes, and nonpositive search settings."""
+        if self.split not in {"validation", "test"}:
+            raise ValueError("split must be validation or test")
         for name in ("query_budgets", "generation_budgets", "beam_widths"):
             values = getattr(self, name)
             if (
