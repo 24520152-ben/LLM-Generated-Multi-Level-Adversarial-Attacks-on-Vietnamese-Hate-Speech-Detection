@@ -1,13 +1,14 @@
 # ViHSD Baselines and Adversarial Attacks
 
-[Research proposal](project_proposal.md) — updated 1 December 2026.
+[Research proposal](project_proposal.md) — updated 6 December 2026.
 Four clean baselines have completed one run each (seed 42). The new validation
 attacks use **Qwen3-14B NF4 4-bit**, 30 sources per classifier, Q/G up to 90 and
 at most two rounds. All four runs have finished. The local three-model judge
 pipeline and its obsolete outputs have been removed. Annotation
 now uses the project Codex skill with GPT-6.1 Sol suggestions followed by human
-review. Three complete Codex draft files now cover all 2,356 validation paths.
-Human review, adjudication and adversarial test evaluation have not been completed.
+review. Three human-reviewed files now cover all 2,356 validation paths; they
+replace the earlier drafts in `artifacts/annotations/`. Analysis is complete;
+adjudication and adversarial test evaluation are pending.
 
 ## Baseline results
 
@@ -57,59 +58,53 @@ children. No search reached Q=90.
 
 After deduplication across classifiers: **2,307 source/variant pairs and 2,356
 edit paths** from 62 source IDs. The full input is available at
-`artifacts/annotations/judge_inputs.csv`. Three Codex runs have annotated the full
-pool; none of these files has undergone human audit.
+`artifacts/annotations/judge_inputs.csv`. The three corresponding annotator CSVs
+now contain human-reviewed decisions, including SOURCE_LABEL_ERROR.
 
 Q=55/G=80 preserves all 48 full-budget source-level flip counts on these samples,
 but removes 253 distinct flipping paths. This is a retrospective observation,
 not the selected test configuration. Keep pool diversity and validity alongside
-ASR when selecting hyperparameters.
+ASR when selecting hyperparameters. At MIX beam 5, human-reviewed ViSoBERT successes
+increase from 9/28 at Q=55/G=80 to 10/28 at Q=G=90 despite unchanged raw flips.
 
 The Vietnamese ACL-style draft is [main.tex](artifacts/paper/main.tex), with
 [references.bib](artifacts/paper/references.bib) and a built
-[main.pdf](artifacts/paper/main.pdf). Artifacts remain local and ignored by Git.
+[main.pdf](artifacts/paper/main.pdf). The draft includes two review-result charts and four verified case studies.
+The main text stays within eight pages; detailed beam, budget, pool and cost tables
+are in an appendix after the references.
+Artifacts remain local and ignored by Git.
 
-## Codex draft agreement — before human audit
+## Human-review results
 
-All three files `annotator-a.csv`, `annotator-b.csv` and `annotator-c.csv` contain
-2,356 unique source/path records matching the input exactly. Their YES/NO/UNSURE
-counts are 333/1,896/127, 334/1,857/165 and 389/1,869/98, respectively.
+Three people checked and edited GPT-6.1 Sol suggestions for all **2,356 paths**.
+These are human-reviewed decisions before adjudication, with LLM assistance.
 
-| Decision | Cohen κ A–B | A–C | B–C | Fleiss κ | Nominal α |
-|---|---:|---:|---:|---:|---:|
-| Candidate label | 0.822 | 0.770 | 0.798 | 0.796 | 0.796 |
-| Validity | 0.799 | 0.792 | 0.783 | 0.791 | 0.791 |
+| Decision | Fleiss κ | 95% CI |
+|---|---:|---|
+| Candidate label | 0.850 | [0.769, 0.913] |
+| Validity | 0.733 | [0.594, 0.851] |
 
-UNSURE is a category, not missing data. All three agree on 79.84% of labels and
-89.94% of validity decisions. Fleiss κ percentile 95% intervals are [0.652, 0.901]
-and [0.701, 0.864], respectively, from 2,000 bootstrap resamples of the 62 source
-clusters (seed 42), retaining all paths for each sampled source. These are
-agreement intervals, not estimates of annotation accuracy.
+Intervals use 2,000 source-cluster bootstrap resamples over 62 source IDs, seed 42.
+UNSURE and SOURCE_LABEL_ERROR count as categories. Agreement is not accuracy.
 
-There are **599 paths with disagreement in either field**, including 237 with
-validity disagreement. All three assign label UNSURE on 241 paths. High agreement
-can include shared uncertainty or shared errors from the same model.
+A fixed **2/3 YES vote on the exact path** accepts **366 paths**, representing
+**360 source/variant pairs from 37 sources**. Separately, 11 sources receive at
+least two SOURCE_LABEL_ERROR votes and are excluded from both ASR counts and
+denominators. At Q=G=90 and beam=5, MIX gives:
 
-As a **temporary diagnostic**, requiring at least two YES votes on the same path
-retains 345 paths (14.64%), 339 source/variant pairs and 34 source IDs across all
-conditions. Unanimous YES retains 276 paths; at least one YES covers 435. This is
-not a human-reviewed consensus or the final test-set selection rule.
+| Classifier | Excluded sources | Raw ASR | Valid ASR |
+|---|---:|---:|---:|
+| SVM | 3 | 15/27 (55.56%) | 8/27 (29.63%) |
+| PhoBERT | 2 | 13/28 (46.43%) | 11/28 (39.29%) |
+| ViSoBERT | 2 | 13/28 (46.43%) | 10/28 (35.71%) |
+| XLM-R | 4 | 17/26 (65.38%) | 11/26 (42.31%) |
 
-At Q=G=90 and beam=5, source-level successes under that temporary rule are:
-
-| Classifier | C | W | S | MIX |
-|---|---:|---:|---:|---:|
-| SVM | 5/30 | 1/30 | 2/30 | 7/30 |
-| PhoBERT | 10/30 | 0/30 | 3/30 | 11/30 |
-| ViSoBERT | 6/30 | 1/30 | 3/30 | 10/30 |
-| XLM-R | 4/30 | 0/30 | 5/30 | 10/30 |
-
-A vote applies to its exact source/path, not every path to the same endpoint.
-Pure C paths account for 202/345 retained paths. W→W and S→S retain only 16/403 and
-21/417, respectively, in this selected flip pool. The combined validity field
-cannot identify whether a rejection reflects meaning, mode or label mismatch.
-No human-based ASR or validation-wide macro-F1 drop follows from these counts.
-See [proposal §6.4](project_proposal.md#64-codex-assisted-annotation) for details.
+Each source counts at most once per condition. Only the 62 sources producing
+flipping paths were reviewed; 46 of the 108 sampled sources have no path in the
+annotation pool and have not had their source labels audited. These are
+descriptive ASRs with incomplete source-label audit coverage, not full-validation
+macro-F1 or a robustness ranking across classifiers.
+See [proposal §6.4](project_proposal.md#64-codex-assisted-annotation).
 
 ## Run on Kaggle
 
@@ -388,13 +383,14 @@ and condition-specific validation from every contributing attack. ASR remains
 source-based within each attack condition. For full-test before/after metrics,
 each source contributes total weight one across its variants, with the original
 retained when no valid successful variant exists. These are construction and
-evaluation rules. Final dataset export and human review are not completed.
+evaluation rules. Final dataset export and source-label review of the complete
+sampled set are not completed.
 
 The latest 14B CSVs for all four classifiers include request-cache accounting.
 Earlier uncached outputs used a different prompt and are not a controlled timing
 comparison. Obsolete judge outputs and the small Codex check have been removed.
-The current annotation directory contains the full input and three complete Codex
-draft files, without human-reviewed votes.
+The current annotation directory contains the full input and three human-reviewed
+files; the analysis notebook validates their format before computing metrics.
 Keep the notebook options and source revision with the experiment when reporting
 results. Choose the shared configuration on validation before attacking test.
 
@@ -469,9 +465,20 @@ source-label judgment across paths from the same source. Preserve each candidate
 own label even when its source receives SOURCE_LABEL_ERROR.
 
 The skill covers labeling and CSV validation only. Human-review guidance is
-not part of the skill; review, adjudication and ASR recalculation have not been
-performed. The statistics above describe earlier three-category GPT drafts,
-not results under the current SOURCE_LABEL_ERROR rule.
+separate, in local `artifacts/annotations/annotation_guidelines.md`. Human-reviewed
+files have been analyzed; adjudication is pending.
+The statistics above describe the current human-reviewed files under the
+SOURCE_LABEL_ERROR rule.
+
+After receiving the human-reviewed files, run
+[`scripts/analyze_annotations.ipynb`](scripts/analyze_annotations.ipynb) locally on
+CPU. It validates all three files and joins their exact paths to the four attack
+runs. It displays the result tables in the notebook and saves only `agreement.csv`
+and `attack_metrics.csv` under `artifacts/annotations/analysis/`.
+It reports Fleiss κ with a 95% source-cluster bootstrap CI, accepted-pool sizes
+and ASR for the configured Q/G prefixes. A fixed 2/3 vote accepts paths and flags
+source errors before adjudication; raw and valid ASR share the remaining denominator.
+It does not adjudicate labels or edit the paper.
 
 The old three-model inference, majority-vote service, Kaggle judge notebook and
 obsolete judge CSVs have been removed. Baseline and attack notebooks, including saved training outputs, are kept. Model-loading and quantization
@@ -480,4 +487,4 @@ dependencies are still required by the attacker.
 Freeze the attack configurations, annotation guideline and selection rules before
 the test run. Retain every distinct successful variant accepted by the final
 review process, preserving per-condition paths and provenance. No adversarial
-test set or human-based ASR has been produced yet.
+test set has been produced yet; current ASRs use human-reviewed votes before adjudication.
