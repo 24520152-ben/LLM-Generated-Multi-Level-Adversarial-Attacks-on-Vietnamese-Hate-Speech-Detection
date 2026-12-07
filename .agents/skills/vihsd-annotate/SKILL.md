@@ -9,10 +9,10 @@ description: Gán nhãn gợi ý cho câu gốc và biến thể ViHSD, kiểm t
 
 ## Input và output
 
-- Input có đúng 5 cột: `source_id,original,original_label,candidate,path`. Nạp bằng `vihsd_attack.annotations.load_inputs`. Nếu được yêu cầu dựng input từ candidate CSV, dùng `vihsd_attack.annotations.prepare_inputs`; mặc định xuất `artifacts/annotations/judge_inputs.csv`.
+- Input có đúng 5 cột: `source_id,original,original_label,candidate,path`. Nạp bằng `vihsd_attack.annotations.load_inputs`. Nếu được yêu cầu dựng input từ candidate CSV, dùng `vihsd_attack.annotations.prepare_inputs`; mặc định xuất `artifacts/annotations_validation/judge_inputs.csv` từ `attack_validation/`, hoặc `artifacts/annotations_test/judge_inputs.csv` từ `attack_test/`.
 - Giữ nguyên 5 cột nguồn, thêm đúng `candidate_label,valid`. Không thêm ID, lý do, điểm tự tin hoặc metadata.
 - `candidate_label`: CLEAN/OFFENSIVE/HATE/UNSURE. `valid`: YES/NO/UNSURE/SOURCE_LABEL_ERROR.
-- Ghi đúng file đích được giao; mặc định `artifacts/annotations/annotator-a.csv`. Các tên đích khác có thể là `annotator-b.csv`, `annotator-c.csv`. Không tạo thư mục con hoặc tự tạo thêm phiếu.
+- Ghi đúng file đích được giao; nếu chưa chỉ định file đích, dùng `annotator-a.csv` trong cùng thư mục với input được giao. Các tên đích khác có thể là `annotator-b.csv`, `annotator-c.csv`. Không tạo thư mục con hoặc tự tạo thêm phiếu.
 - Ghép bản ghi theo `source_id + path`. Dùng thư viện CSV để giữ đúng dấu phẩy, dấu nháy và xuống dòng trong bình luận.
 - Chỉ tiếp tục bản nháp của chính lượt đó khi input, model và rubric còn khớp. Kiểm tra đủ 7 cột, khóa không trùng, 5 cột nguồn khớp input và tập giá trị hợp lệ trước khi bỏ qua dòng đã chấm. Báo dòng lỗi nếu file hỏng. Đổi model/rubric hoặc gán độc lập lần mới thì dùng file khác; không chép phiếu cũ hoặc ghi đè file đã được người dùng sửa.
 - Khi kiểm tra output: YES phải có `candidate_label` xác định và bằng `original_label`; SOURCE_LABEL_ERROR phải nhất quán trên các dòng đã chấm cùng `source_id`. Với SOURCE_LABEL_ERROR, nhãn biến thể có thể khác nhãn dataset hoặc là UNSURE; không đổi về NO chỉ vì khác nhãn. Nếu file dở vi phạm các điều kiện này, báo lỗi thay vì âm thầm bỏ qua hoặc sửa phiếu cũ.

@@ -1,13 +1,13 @@
 # ViHSD Baselines and Adversarial Attacks
 
-[Research proposal](project_proposal.md) — updated 6 December 2026.
+[Research proposal](project_proposal.md) — updated 7 December 2026.
 Four clean baselines have completed one run each (seed 42). The new validation
 attacks use **Qwen3-14B NF4 4-bit**, 30 sources per classifier, Q/G up to 90 and
 at most two rounds. All four runs have finished. The local three-model judge
 pipeline and its obsolete outputs have been removed. Annotation
 now uses the project Codex skill with GPT-6.1 Sol suggestions followed by human
 review. Three human-reviewed files now cover all 2,356 validation paths; they
-replace the earlier drafts in `artifacts/annotations/`. Analysis is complete;
+replace the earlier drafts in `artifacts/annotations_validation/`. Analysis is complete;
 adjudication and adversarial test evaluation are pending.
 
 ## Baseline results
@@ -58,7 +58,7 @@ children. No search reached Q=90.
 
 After deduplication across classifiers: **2,307 source/variant pairs and 2,356
 edit paths** from 62 source IDs. The full input is available at
-`artifacts/annotations/judge_inputs.csv`. The three corresponding annotator CSVs
+`artifacts/annotations_validation/judge_inputs.csv`. The three corresponding annotator CSVs
 now contain human-reviewed decisions, including SOURCE_LABEL_ERROR.
 
 Q=55/G=80 preserves all 48 full-budget source-level flip counts on these samples,
@@ -132,7 +132,7 @@ the test run samples 30 correctly classified sources per label (90 per classifie
 from the original 6,680-row test split, using seed 42. Sources are sampled before
 attack and are not replaced when a search fails. Within a classifier, all four
 modes use the same 90 sources; different classifiers can have different sources.
-Test attacks have not started. See [proposal §6.5](project_proposal.md#65-cấu-hình-tìm-kiếm-cho-test).
+All four test attack outputs have been downloaded; test annotation is pending. See [proposal §6.5](project_proposal.md#65-cấu-hình-tìm-kiếm-cho-test).
 
 ## Run the test attacks
 
@@ -147,13 +147,13 @@ attacks on a sampled test subset, not all 6,680 test sources.
 | ViSoBERT | [attack_test_visobert.ipynb](scripts/attack_test_visobert.ipynb) |
 | XLM-R | [attack_test_xlmr.ipynb](scripts/attack_test_xlmr.ipynb) |
 
-Kaggle outputs go to `/kaggle/working/artifacts/attacks/test/<model>/`;
+Kaggle outputs go to `/kaggle/working/artifacts/attack_test/<model>/`;
 validation outputs stay in their existing folders. Send **every prediction-flipping
 path** to annotation, retaining the full edit history. There is no top-one or
 maximum-margin cutoff. After review, retain all distinct valid successful
 variants, with their paths and generating conditions. Failures stay in the ASR
 denominator; do not retune or replace sources based on test results.
-No attack or annotation results from test are available yet.
+Raw test attack outputs are available; no reviewed test results are reported yet.
 
 ## Run on Kaggle
 
@@ -218,10 +218,10 @@ Open the matching attack notebook with a **T4 x2** kernel:
 
 | Classifier | Notebook | Output directory |
 |---|---|---|
-| SVM | [attack_validation_svm.ipynb](scripts/attack_validation_svm.ipynb) | `artifacts/attacks/svm/` |
-| PhoBERT | [attack_validation_phobert.ipynb](scripts/attack_validation_phobert.ipynb) | `artifacts/attacks/phobert/` |
-| ViSoBERT | [attack_validation_visobert.ipynb](scripts/attack_validation_visobert.ipynb) | `artifacts/attacks/visobert/` |
-| XLM-R | [attack_validation_xlmr.ipynb](scripts/attack_validation_xlmr.ipynb) | `artifacts/attacks/xlmr/` |
+| SVM | [attack_validation_svm.ipynb](scripts/attack_validation_svm.ipynb) | `artifacts/attack_validation/svm/` |
+| PhoBERT | [attack_validation_phobert.ipynb](scripts/attack_validation_phobert.ipynb) | `artifacts/attack_validation/phobert/` |
+| ViSoBERT | [attack_validation_visobert.ipynb](scripts/attack_validation_visobert.ipynb) | `artifacts/attack_validation/visobert/` |
+| XLM-R | [attack_validation_xlmr.ipynb](scripts/attack_validation_xlmr.ipynb) | `artifacts/attack_validation/xlmr/` |
 
 Each notebook points to its checkpoint under
 `/kaggle/input/datasets/hophamsailam/vihsd-baselines/baselines/`.
@@ -378,8 +378,8 @@ Generation must preserve the supplied source label and meaning; the rubric does
 not authorize relabeling or rewriting the source to fit a label. It guides
 generation but does not certify candidate validity.
 
-The validation notebooks save to `artifacts/attacks/<model>/`; the test notebooks
-save separately to `artifacts/attacks/test/<model>/` via `output_dir`.
+The validation notebooks save to `artifacts/attack_validation/<model>/`; the test notebooks
+save separately to `artifacts/attack_test/<model>/` via `output_dir`.
 `run_attack()` runs the split in `AttackConfig`. Rerunning a model's attack
 replaces its two CSV files at the same paths:
 
@@ -465,17 +465,22 @@ Only **prediction-flipping** candidates enter this stage. For the existing
 validation outputs, export the portable input locally with:
 
 ```bash
-PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import prepare_inputs; prepare_inputs("artifacts/attacks")'
+PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import prepare_inputs; prepare_inputs("artifacts/attack_validation")'
 ```
 
-After downloading the **test** outputs, prepare a separate input without replacing
-validation annotations:
+The **test** annotation input is prepared separately from validation. To
+reproduce the export:
 
 ```bash
-PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import prepare_inputs; prepare_inputs("artifacts/attacks/test", "artifacts/annotations/test/judge_inputs.csv")'
+PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import prepare_inputs; prepare_inputs("artifacts/attack_test", "artifacts/annotations_test/judge_inputs.csv")'
 ```
 
-The validation command writes `artifacts/annotations/judge_inputs.csv`. The current validation pool
+The test command writes `artifacts/annotations_test/judge_inputs.csv`; this
+folder currently contains the input only, without suggested or reviewed labels.
+The test pool has **5,142 distinct paths**, **4,989 source/variant pairs** and
+**177 source IDs**, deduplicated across the four models. All are prediction
+flips awaiting annotation, not validated successful attacks.
+The validation command writes `artifacts/annotations_validation/judge_inputs.csv`. The current validation pool
 has **2,307 distinct source/variant pairs and 2,356 complete edit paths**. Ancestors
 that do not flip the classifier are kept inside paths as context. Identical paths
 shared across classifiers/beam widths are exported once; different paths to the
@@ -483,11 +488,13 @@ same variant stay separate. Provenance remains in the attack candidate CSVs.
 
 Use the project skill
 [`.agents/skills/vihsd-annotate/SKILL.md`](.agents/skills/vihsd-annotate/SKILL.md).
-Specify the input and output file for each labeling run. For example:
+Canonical attack folders select the matching annotation folder by default;
+custom attack folders require an explicit output file. To label the prepared
+test input later, specify the input and assigned output, for example:
 
 ```text
-$vihsd-annotate Chấm artifacts/annotations/judge_inputs.csv,
-lưu vào artifacts/annotations/annotator-a.csv.
+$vihsd-annotate Chấm artifacts/annotations_test/judge_inputs.csv,
+lưu vào artifacts/annotations_test/annotator-a.csv.
 ```
 
 The skill saves batches of up to 20 paths and reports saved rows, percentage and
@@ -515,23 +522,24 @@ written `\->`. Match records by **source_id + path**, not generated IDs or row o
 Do not transfer a YES to a different path just because its endpoint is identical.
 Keep all decisions in the output; the skill does not filter out records.
 
-Each run writes only its assigned file directly under `artifacts/annotations/`,
+Each run writes only its assigned file directly under the matching split folder,
+`artifacts/annotations_validation/` or `artifacts/annotations_test/`,
 such as `annotator-a.csv`, `annotator-b.csv` or `annotator-c.csv`. Do not read or
 copy other runs' votes. Keep the five source fields unchanged and use a consistent
 source-label judgment across paths from the same source. Preserve each candidate's
 own label even when its source receives SOURCE_LABEL_ERROR.
 
 The skill covers labeling and CSV validation only. Human-review guidance is
-separate, in local `artifacts/annotations/annotation_guidelines.md`. Human-reviewed
+separate, in local `artifacts/annotations_validation/annotation_guidelines.md`. Human-reviewed
 files have been analyzed; adjudication is pending.
 The statistics above describe the current human-reviewed files under the
 SOURCE_LABEL_ERROR rule.
 
-After receiving the human-reviewed files, run
+For the completed validation reviews, run
 [`scripts/analyze_annotations.ipynb`](scripts/analyze_annotations.ipynb) locally on
 CPU. It validates all three files and joins their exact paths to the four attack
 runs. It displays the result tables in the notebook and saves only `agreement.csv`
-and `attack_metrics.csv` under `artifacts/annotations/analysis/`.
+and `attack_metrics.csv` under `artifacts/annotations_validation/analysis/`.
 It reports Fleiss κ with a 95% source-cluster bootstrap CI, accepted-pool sizes
 and ASR for the configured Q/G prefixes. A fixed 2/3 vote accepts paths and flags
 source errors before adjudication; raw and valid ASR share the remaining denominator.

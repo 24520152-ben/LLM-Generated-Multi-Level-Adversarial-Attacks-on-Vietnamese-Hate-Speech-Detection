@@ -45,18 +45,28 @@ def prepare_inputs(
 
     Args:
         attack_dir: Parent of model folders containing results/candidates CSVs.
-        output_file: Optional destination for the single portable input CSV.
+        output_file: Destination CSV; defaults to annotations_validation/test
+            for the corresponding attack_validation/test input folder.
 
     Returns:
         The five-column input CSV; identical source/path pairs share one row.
 
     Raises:
-        ValueError: Sources, query links or labels are inconsistent.
+        ValueError: Sources, query links or labels are inconsistent, or a custom
+            attack folder is used without an explicit output_file.
     """
+    attack_dir = Path(attack_dir)
+    if output_file is None:
+        split = attack_dir.name.removeprefix("attack_")
+        if split not in {"validation", "test"}:
+            raise ValueError("Specify output_file for a custom attack folder")
+        output_file = (
+            default_artifact_root() / f"annotations_{split}" / "judge_inputs.csv"
+        )
     pool, sources = {}, {}
     directories = sorted(
         path
-        for path in Path(attack_dir).glob("*/candidates.csv")
+        for path in attack_dir.glob("*/candidates.csv")
         if path.parent.name != "sample"
     )
     if not directories:
@@ -112,11 +122,7 @@ def prepare_inputs(
                 )
     if not pool:
         raise ValueError("No prediction-flipping candidates found")
-    output = (
-        Path(output_file)
-        if output_file
-        else default_artifact_root() / "annotations" / "judge_inputs.csv"
-    )
+    output = Path(output_file)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, INPUT_FIELDS)

@@ -95,10 +95,8 @@ def run_attack(config: AttackConfig) -> Path:
     output_dir = (
         Path(config.output_dir)
         if config.output_dir
-        else default_artifact_root() / "attacks"
+        else default_artifact_root() / f"attack_{config.split}"
     )
-    if not config.output_dir and config.split == "test":
-        output_dir /= "test"
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"Saving attacks to {output_dir}", flush=True)
     total = len(sample) * len(config.modes) * len(config.beam_widths)
