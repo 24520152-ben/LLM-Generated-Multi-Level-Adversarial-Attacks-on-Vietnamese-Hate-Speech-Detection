@@ -193,7 +193,7 @@ Nguồn: tám CSV ở `artifacts/attack_validation/<model>/`. Kết quả kiểm
 
 ### 6.4. Codex-assisted annotation
 
-Ba người đã kiểm tra và sửa gợi ý GPT-6.1 Sol cho cùng **2.356 đường**. Các file `annotator-a.csv`, `annotator-b.csv`, `annotator-c.csv` giữ năm cột nguồn và hai cột quyết định; ghép theo `source_id + path`. Đường khác nhau tới cùng câu cuối vẫn được đánh giá riêng. Notebook `scripts/analyze_annotations.ipynb` kiểm tra dữ liệu, tính các chỉ số dưới đây và lưu hai CSV trong `artifacts/annotations_validation/analysis/`.
+Ba người đã kiểm tra và sửa gợi ý GPT-6.1 Sol cho cùng **2.356 đường**. Các file `annotator-a.csv`, `annotator-b.csv`, `annotator-c.csv` giữ năm cột nguồn và hai cột quyết định; ghép theo `source_id + path`. Đường khác nhau tới cùng câu cuối vẫn được đánh giá riêng. Notebook `scripts/analyze_annotations_validation.ipynb` kiểm tra dữ liệu, tính các chỉ số dưới đây và lưu hai CSV trong `artifacts/annotations_validation/analysis/`.
 
 **Đồng thuận trước phân xử.** Fleiss κ đo riêng nhãn biến thể và tính hợp lệ [28]. UNSURE và SOURCE_LABEL_ERROR là hạng mục, không phải giá trị thiếu. CI percentile 95% dùng 2.000 bootstrap theo cụm 62 nguồn, seed 42; mỗi lần rút nguồn giữ toàn bộ đường của nguồn đó.
 

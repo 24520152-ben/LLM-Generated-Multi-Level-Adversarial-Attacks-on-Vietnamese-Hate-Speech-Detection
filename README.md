@@ -476,10 +476,12 @@ PYTHONPATH=src uv run --locked python -c 'from vihsd_attack.annotations import p
 ```
 
 The test command writes `artifacts/annotations_test/judge_inputs.csv`; this
-folder currently contains the input only, without suggested or reviewed labels.
+folder also contains the three completed human-reviewed annotation files.
 The test pool has **5,142 distinct paths**, **4,989 source/variant pairs** and
 **177 source IDs**, deduplicated across the four models. All are prediction
-flips awaiting annotation, not validated successful attacks.
+flips before validity filtering. A two-of-three vote accepts 1,039 paths,
+representing 1,003 source/variant pairs from 113 sources; 22 sources receive a
+majority SOURCE_LABEL_ERROR flag.
 The validation command writes `artifacts/annotations_validation/judge_inputs.csv`. The current validation pool
 has **2,307 distinct source/variant pairs and 2,356 complete edit paths**. Ancestors
 that do not flip the classifier are kept inside paths as context. Identical paths
@@ -536,7 +538,7 @@ The statistics above describe the current human-reviewed files under the
 SOURCE_LABEL_ERROR rule.
 
 For the completed validation reviews, run
-[`scripts/analyze_annotations.ipynb`](scripts/analyze_annotations.ipynb) locally on
+[`scripts/analyze_annotations_validation.ipynb`](scripts/analyze_annotations_validation.ipynb) locally on
 CPU. It validates all three files and joins their exact paths to the four attack
 runs. It displays the result tables in the notebook and saves only `agreement.csv`
 and `attack_metrics.csv` under `artifacts/annotations_validation/analysis/`.
@@ -545,11 +547,48 @@ and ASR for the configured Q/G prefixes. A fixed 2/3 vote accepts paths and flag
 source errors before adjudication; raw and valid ASR share the remaining denominator.
 It does not adjudicate labels or edit the paper.
 
+For test reviews, run
+[`scripts/analyze_annotations_test.ipynb`](scripts/analyze_annotations_test.ipynb).
+It reads `artifacts/annotations_test/` and `artifacts/attack_test/`, reports the
+same metrics using each model's frozen settings, and saves the two metric CSVs
+under `artifacts/annotations_test/analysis/`. It does not select configurations
+from test results.
+
+Run [`scripts/export_adversarial_test.ipynb`](scripts/export_adversarial_test.ipynb)
+separately to export `artifacts/adversarial_test/dataset.csv` and `paths.csv`,
+leaving annotations and attack logs unchanged. It does not recompute metrics.
+
+`dataset.csv` has one row per distinct source/variant pair:
+`source_id,original,original_label,candidate`. Candidates retain the original
+label. `paths.csv` records only accepted prediction-flipping paths within the
+saved Q/G budgets, with `source_id,candidate,path,model,mode,beam,Q,G`.
+Paths require at least two YES votes; sources with at least two
+SOURCE_LABEL_ERROR votes are excluded. A shared variant may have several valid
+paths or successful model/mode conditions; rejected paths are not carried over.
+The current export contains 1,003 variants and 1,039 paths with 1,164 provenance
+rows. These are consensus labels before adjudication.
+
+Run [`scripts/evaluate_adversarial_test.ipynb`](scripts/evaluate_adversarial_test.ipynb)
+for post-attack F1 and classifier transfer. Set `BASELINES_DIR` to the folder
+containing the four saved baseline checkpoints; `DEVICE` accepts `auto`, `cpu`,
+`cuda:0` or `cuda:1`. No training or attacker inference is needed. The notebook
+saves `post_attack_metrics.csv` and `transfer_metrics.csv` under
+`artifacts/annotations_test/analysis/`.
+
+F1 uses the same source-error exclusions, keeps clean originals for failed
+attacks, and assigns each source total weight one over its distinct accepted
+successful variants. Clean F1 is 1 on the sampled correctly classified sources,
+not the full-test baseline score. Transfer reports each source-model/mode against
+the other classifiers: only successful source IDs whose originals are correct
+under the receiving classifier enter the denominator. Any accepted variant that
+fools the receiver counts that source once. Empty denominators are undefined.
+Each receiving model is loaded once and inference progress is displayed.
+
 The old three-model inference, majority-vote service, Kaggle judge notebook and
 obsolete judge CSVs have been removed. Baseline and attack notebooks, including saved training outputs, are kept. Model-loading and quantization
 dependencies are still required by the attacker.
 
-The search configurations are selected above; finalize the annotation guideline
-and dataset selection rules before the test run. Retain every distinct successful variant accepted by the final
-review process, preserving per-condition paths and provenance. No adversarial
-test set has been produced yet; current ASRs use human-reviewed votes before adjudication.
+The test run uses the validation-selected search configurations above. The
+adversarial test export retains every distinct successful variant accepted by
+the two-of-three rule, preserving per-condition paths and provenance. Current
+ASRs and dataset labels use human-reviewed votes before adjudication.

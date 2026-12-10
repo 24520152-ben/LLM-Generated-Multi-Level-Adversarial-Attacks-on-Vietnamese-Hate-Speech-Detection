@@ -145,7 +145,7 @@ def _selections(reviews, errors):
     }
 
 
-def _attack_tables(directory, inputs, accepted, flagged, budgets):
+def _attack_tables(directory, inputs, accepted, flagged, budgets, export_rows=None):
     """Match exact edit paths to the saved classifier/budget conditions."""
     expected = {input_key(row): row for row in inputs}
     seen, sampled, output = set(), set(), []
@@ -226,6 +226,21 @@ def _attack_tables(directory, inputs, accepted, flagged, budgets):
             remaining = len(group) - len(excluded)
             valid = {key[0] for key in keys & accepted} - excluded
             raw_count = len(raw - excluded)
+            if export_rows is not None:
+                export_rows.extend(
+                    {
+                        "source_id": key[0],
+                        "candidate": expected[key]["candidate"],
+                        "path": key[1],
+                        "model": path.parent.name,
+                        "mode": condition[0],
+                        "beam": condition[1],
+                        "Q": q,
+                        "G": g,
+                    }
+                    for key in sorted(keys & accepted)
+                    if key[0] not in flagged
+                )
             output.append(
                 {
                     "model": path.parent.name,
@@ -288,12 +303,53 @@ def select_attack_configs(rows):
     return selected
 
 
-def _write_csv(path, rows):
-    """Save a numeric result table."""
+def _write_csv(path, rows, fields=None):
+    """Save a CSV, including a header for an empty export."""
     with path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, list(rows[0]))
+        writer = csv.DictWriter(stream, fields if fields is not None else list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+
+
+def export_adversarial_test(annotation_dir, attack_dir, output_dir):
+    """Export distinct accepted variants and their successful attack conditions.
+
+    Use two-of-three YES votes for each exact path, excluding majority-flagged
+    source-label errors. Provenance includes only prediction flips within each
+    saved condition's Q/G budget. Original annotations and attack logs are unchanged.
+    """
+    inputs, reviews, errors = _load_reviews(Path(annotation_dir))
+    accepted, flagged = _selections(reviews, errors)
+    provenance = []
+    _attack_tables(Path(attack_dir), inputs, accepted, flagged, None, provenance)
+    fields = ["source_id", "original", "original_label", "candidate"]
+    sources = {row["source_id"]: row for row in inputs}
+    pairs = sorted({(row["source_id"], row["candidate"]) for row in provenance})
+    dataset = [
+        {
+            "source_id": source,
+            "original": sources[source]["original"],
+            "original_label": sources[source]["original_label"],
+            "candidate": candidate,
+        }
+        for source, candidate in pairs
+    ]
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    _write_csv(output / "dataset.csv", dataset, fields)
+    _write_csv(
+        output / "paths.csv",
+        provenance,
+        ["source_id", "candidate", "path", "model", "mode", "beam", "Q", "G"],
+    )
+    counts = {
+        "variants": len(dataset),
+        "paths": len({(row["source_id"], row["path"]) for row in provenance}),
+        "sources": len({source for source, _ in pairs}),
+        "provenance_rows": len(provenance),
+    }
+    print(f"Exported {counts}: {output}", file=sys.stderr, flush=True)
+    return counts
 
 
 def analyze_annotations(
@@ -303,6 +359,7 @@ def analyze_annotations(
     bootstrap=2000,
     seed=42,
     budgets=DEFAULT_BUDGETS,
+    select_configs=True,
 ):
     """Return agreement, accepted-pool sizes and ASR; save two numeric CSVs.
 
@@ -312,14 +369,16 @@ def analyze_annotations(
         output_dir: Destination for the two metric CSVs.
         bootstrap: Source-cluster resamples for 95% kappa CIs.
         seed: Bootstrap random seed.
-        budgets: Saved Q/G prefixes to compare.
+        budgets: Saved Q/G prefixes to compare, or None to report all saved settings.
+        select_configs: Select settings on validation; set False for held-out test.
 
     Returns:
         Paper tables, selected attack settings and counts; source files are unchanged.
     """
-    budgets = tuple(map(tuple, budgets))
-    if not budgets:
-        raise ValueError("At least one Q/G budget is required")
+    if budgets is not None:
+        budgets = tuple(map(tuple, budgets))
+        if not budgets:
+            raise ValueError("At least one Q/G budget is required")
     inputs, reviews, errors = _load_reviews(Path(annotation_dir))
     print("Computing agreement and ASR...", file=sys.stderr, flush=True)
     agreement = _agreement_tables(inputs, reviews, bootstrap, seed)
@@ -331,12 +390,14 @@ def analyze_annotations(
         available = {
             (row["Q"], row["G"]) for row in all_attacks if row["model"] == model
         }
-        if set(budgets) - available:
+        if budgets is not None and set(budgets) - available:
             raise ValueError(
                 f"Missing Q/G budgets for {model}: {set(budgets) - available}"
             )
-    selection = select_attack_configs(all_attacks)
-    attacks = [row for row in all_attacks if (row["Q"], row["G"]) in budgets]
+    selection = select_attack_configs(all_attacks) if select_configs else []
+    attacks = [
+        row for row in all_attacks if budgets is None or (row["Q"], row["G"]) in budgets
+    ]
     indexed = {input_key(row): row for row in inputs}
     pool = [
         {
