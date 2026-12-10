@@ -2,11 +2,11 @@
 
 *Tấn công đối kháng đa cấp độ bằng LLM đối với phát hiện ngôn từ thù ghét tiếng Việt*
 
-> Cập nhật 07/12/2026. Đã hoàn tất attack validation trên bốn classifier và nhận ba phiếu human-reviewed cho đủ 2.356 đường từ 2.307 cặp. Fleiss κ cho nhãn/hợp lệ là 0,850/0,733. Ngưỡng 2/3 giữ 366 đường, 360 cặp từ 37 nguồn và loại 11 nguồn bị đánh dấu lỗi nhãn. Đã chọn cấu hình tìm kiếm riêng cho từng classifier trên validation và chốt test 30 câu đúng ban đầu/nhãn (90 câu/model), seed 42; đã tải output test bốn model, chưa phân xử bất đồng hoặc kiểm định test.
+> Cập nhật 10/12/2026. Đã hoàn tất baseline, attack validation/test, ba phiếu human review cho toàn pool và đánh giá chuyển giao. Cấu hình được chọn trên validation rồi khóa trước test. Test có 5.142 đường gây flip; ngưỡng 2/3 giữ 1.039 đường, 1.003 cặp nguồn–biến thể từ 113 nguồn và loại 22 nguồn sai nhãn theo đa số. Đã xuất dataset cùng nguồn gốc từng đường; các nhãn vẫn là kết quả bỏ phiếu trước phân xử.
 
 ## Abstract
 
-Các chỉnh sửa nhỏ hoặc cách diễn đạt khác có thể khiến mô hình phát hiện ngôn từ thù ghét dự đoán sai dù nội dung quyết định nhãn vẫn được giữ. Nghiên cứu dùng Qwen3-14B NF4 4-bit với ba chế độ ký tự, từ/cụm từ và câu cùng beam search trên ViHSD. Lượt validation có 30 câu đúng ban đầu mỗi classifier, Q/G tối đa 90 và hai vòng. Pool hợp nhất có 2.356 đường từ 2.307 cặp. Ba người đã kiểm tra và sửa gợi ý GPT-6.1 Sol; Fleiss κ nhãn/hợp lệ đạt 0,850/0,733. Ngưỡng 2/3 giữ 366 đường từ 360 cặp và 37 nguồn. Sau loại nguồn bị ít nhất hai người đánh dấu lỗi nhãn, ASR hợp lệ của MIX beam=5 là 29,63%/39,29%/35,71%/42,31% trên SVM/PhoBERT/ViSoBERT/XLM-R. Đây là kết quả bỏ phiếu trước phân xử trên mẫu validation nhỏ; test đối kháng và phân tích chuyển giao chưa thực hiện.
+Nghiên cứu dùng Qwen3-14B NF4 4-bit để sinh chỉnh sửa ký tự, từ/cụm từ và câu cùng beam search trên bốn classifier ViHSD. Validation gồm 30 câu đúng ban đầu/classifier; các cấu hình beam/Q/G được chọn tại đây và khóa trước khi lấy 90 câu test/classifier. Ba người kiểm tra gợi ý GPT-6.1 Sol trên toàn bộ đường gây flip. Test có 5.142 đường từ 4.989 cặp nguồn–biến thể; Fleiss κ nhãn/hợp lệ đạt 0,750/0,594. Ngưỡng 2/3 giữ 1.003 biến thể từ 113 nguồn. Sau loại nguồn bị đa số đánh sai nhãn, ASR hợp lệ MIX là 33,33%/37,80%/31,33%/25,61% trên SVM/PhoBERT/ViSoBERT/XLM-R. Macro-F1 có trọng số nguồn giảm từ 100% trên mẫu được chọn xuống 65,42%/59,89%/66,36%/73,30%; chuyển giao MIX đạt 40,00–77,27% tùy cặp. Đây là kết quả một seed trước phân xử, trên mẫu chọn theo classifier; không đại diện toàn tập test hoặc chứng minh thứ hạng robustness.
 
 ## 1. Introduction
 
@@ -14,13 +14,13 @@ Phát hiện ngôn từ thù ghét trên mạng xã hội cần hoạt động �
 
 Các phương pháp hiện có sử dụng nhiều cơ chế: TextBugger chỉnh sửa ký tự [2], TextFooler thay từ bằng tài nguyên từ vựng [3], BERT-Attack sinh thay thế theo ngữ cảnh [4], còn TREPAT khai thác bản viết lại từ mô hình ngôn ngữ [6]. PromptAttack [13] đã dùng LLM sinh attack ở cả ba cấp độ. Nghiên cứu này kế thừa cách điều khiển bằng prompt, giữ chung LLM và bộ tìm kiếm để khảo sát các chế độ chỉnh sửa trên Vietnamese hate speech detection. LLM sinh ứng viên được tách khỏi classifier đích, cho phép tấn công cả mô hình truyền thống và encoder.
 
-Kết quả validation sau human review cung cấp phân tích mô tả cho H1–H3; chưa kiểm định ý nghĩa thống kê hoặc xác nhận trên test:
+Kết quả validation và test sau human review được dùng để phân tích mô tả H1–H3; chưa kiểm định ý nghĩa thống kê:
 
 - **H1:** Với cùng LLM sinh ứng viên và beam search, hiệu quả của ba chế độ phụ thuộc vào mô hình đích; không có chế độ chiếm ưu thế trong mọi điều kiện khảo sát.
 - **H2:** Phối hợp các cấp độ tăng tỷ lệ attack thành công hợp lệ so với từng cấp độ riêng dưới cùng ngân sách truy vấn classifier, vị trí sinh và quy tắc kiểm định hợp lệ; lượt gọi LLM và thời gian tìm kiếm được báo cáo riêng.
-- **H3:** Kiểm định bởi con người làm thay đổi đáng kể ước lượng hiệu quả của ít nhất một điều kiện attack; khả năng đổi thứ hạng được phân tích bổ sung.
+- **H3:** Kiểm định bởi con người làm thay đổi ước lượng hiệu quả của ít nhất một điều kiện attack; khả năng đổi thứ hạng được phân tích bổ sung.
 
-Đóng góp dự kiến gồm: (1) giao thức thích nghi và kiểm soát ba chế độ sinh attack bằng một LLM cho tiếng Việt; (2) tập kiểm thử đối kháng dẫn xuất từ ViHSD, có annotation được kiểm định và truy vết; trạng thái LLM/human được công bố riêng; (3) phân tích thực nghiệm kiểm định các giả thuyết trên. Prompting đa cấp độ và beam search được kế thừa; giá trị nghiên cứu cần được xác lập từ chất lượng tài nguyên và kết quả thực nghiệm.
+Đóng góp gồm: (1) giao thức thích nghi ba chế độ sinh attack bằng cùng LLM cho classifier tiếng Việt độc lập; (2) tài nguyên test dẫn xuất gồm 1.003 biến thể có phiếu human-reviewed và truy vết từng đường/điều kiện; (3) phân tích ASR, macro-F1 có trọng số nguồn và khả năng chuyển giao sau kiểm định. Prompting đa cấp độ và beam search được kế thừa; nhãn tài nguyên theo bỏ phiếu 2/3, chưa phân xử bất đồng.
 
 ## 2. Related Work
 
@@ -104,15 +104,15 @@ Dữ liệu nguồn là test split ViHSD [1] gồm 6.680 câu. Mỗi classifier 
 
 **Gợi ý nhãn bằng Codex.** Chỉ đưa biến thể làm classifier dự đoán khác nhãn nguồn sang annotation. Skill `.agents/skills/vihsd-annotate/SKILL.md` hướng dẫn GPT-6.1 Sol gán nhãn câu cuối và đánh giá giữ nghĩa cùng chế độ của mọi bước. Phiếu giữ YES, NO, UNSURE và SOURCE_LABEL_ERROR. YES cần giữ nghĩa, đúng chế độ và giữ nhãn; lỗi nhãn nguồn được đánh riêng, không sửa năm cột nguồn. Gợi ý GPT là đầu vào cho human review [29].
 
-**Human review đã hoàn tất trên pool.** Ba người đã kiểm tra và sửa trực tiếp `candidate_label` cùng `valid` trong ba file riêng `annotator-a.csv`, `annotator-b.csv`, `annotator-c.csv`, mỗi file đủ 2.356 đường. Đây là kiểm tra có hỗ trợ LLM, không phải gán hoàn toàn thủ công hoặc gán mù. Đồng thuận được đo trước phân xử; việc cùng xem gợi ý từ một model có thể tạo lỗi tương quan. Kết quả hiện dùng quy tắc bỏ phiếu 2/3; chưa có nhãn cuối sau phân xử.
+**Human review đã hoàn tất trên cả hai pool.** Ba người đã kiểm tra và sửa trực tiếp `candidate_label` cùng `valid` trong ba phiếu riêng cho mỗi split: đủ 2.356 đường validation và 5.142 đường test. Đây là kiểm tra có hỗ trợ LLM, không phải gán hoàn toàn thủ công hoặc gán mù. Đồng thuận được đo trước phân xử; gợi ý từ cùng model có thể tạo lỗi tương quan. Quy tắc 2/3 được giữ nguyên cho chọn cấu hình, đánh giá và xuất dataset; chưa có nhãn sau phân xử.
 
-Phiếu human-reviewed chỉ bao phủ pool đường gây flip: 62 trong 108 nguồn đã lấy mẫu. Có 46 nguồn không có đường gây flip nên chưa được audit nhãn gốc. Không loại các nguồn này khỏi mẫu số ASR chỉ vì không có annotation. Vì vậy ASR sau loại nguồn bị gắn cờ vẫn là phân tích mô tả với độ phủ kiểm tra nhãn nguồn chưa đầy đủ.
+Phiếu human-reviewed chỉ bao phủ các nguồn có đường gây flip: 62/108 nguồn validation và 177/325 nguồn test. Có 46 nguồn validation và 148 nguồn test không gây flip chưa được audit nhãn gốc. Không loại các nguồn này khỏi mẫu số ASR vì thiếu annotation. Các mẫu số chỉ loại nguồn nhận ít nhất hai SOURCE_LABEL_ERROR; đó vẫn là audit nhãn nguồn chưa đầy đủ.
 
 **Quy tắc đưa vào tập test đối kháng.** Giữ toàn bộ biến thể khác nhau vừa được quy trình human review chấp nhận vừa làm classifier bị tấn công dự đoán sai, với điều kiện câu gốc được classifier đó dự đoán đúng. Xét các ứng viên đã chấm trong ngân sách và cấu hình được khóa trước khi chạy test. Không giới hạn một biến thể mỗi câu gốc, không chọn riêng biến thể có margin lớn nhất và không cắt bớt số biến thể hợp lệ thành công theo câu gốc. Ví dụ, một câu gốc có 7 biến thể đáp ứng các điều kiện này thì giữ cả 7. Ứng viên chưa được kiểm định hoặc không đạt điều kiện được giữ trong nhật ký để phân tích, không đưa vào tập test đối kháng đã được human review chấp nhận.
 
 Hợp nhất kết quả từ các classifier và điều kiện attack đã định trước. Loại trùng theo cặp `(ID câu gốc, văn bản biến thể sau chuẩn hóa NFC)`; giữ đầy đủ nguồn sinh và kết quả kiểm định của từng điều kiện tạo ra cùng biến thể. Một biến thể chỉ cần có ít nhất một nguồn tấn công thành công hợp lệ để được giữ; việc hợp nhất không biến nó thành thành công của các điều kiện khác. Các biến thể khác nhau của cùng câu gốc vẫn được giữ riêng.
 
-Trong bản phát hành cuối cùng, mỗi bản ghi dự kiến lưu ID gốc, nhãn, câu đối kháng, checkpoint/prompt/chế độ LLM, classifier/seed, lịch sử chỉnh sửa, số truy vấn, chi phí sinh, kết quả tuân thủ và annotation. Các biến thể của cùng câu giữ nguyên nhóm nguồn và split. Tập test đối kháng (challenge set) được phát hành kèm thông tin mô hình sinh và nhật ký thống kê thành công/thất bại; báo cáo cả số câu gốc duy nhất, tổng số biến thể và phân bố số biến thể mỗi câu gốc. Hai CSV validation hiện tại được mô tả ở Mục 6.2; phiếu hiện tại đã được ba người kiểm tra; phân xử và xuất tập test cuối cùng chưa thực hiện.
+Bản xuất hiện tại ở `artifacts/adversarial_test/`: `dataset.csv` giữ 1.003 cặp nguồn–biến thể khác nhau với câu gốc và nhãn; `paths.csv` giữ 1.039 đường hợp lệ dưới 1.164 dòng nguồn gốc model/mode/beam/Q/G. Mọi biến thể giữ nhãn nguồn và nhóm source ID; nhật ký attack cùng phiếu annotation được giữ riêng để truy vết. Đây là tài nguyên theo ngưỡng bỏ phiếu 2/3, chưa phân xử bất đồng hoặc phát hành công khai.
 
 ## 5. Experimental Setup
 
@@ -149,7 +149,7 @@ ViSoBERT có validation macro-F1 cao nhất (68,33%), có thể được chạy 
 
 Nguồn số liệu là `artifacts/baselines/<model>/metrics.csv`, với `<model>` lần lượt là `svm`, `phobert`, `visobert` và `xlmr`. Checkpoint tương ứng ở `artifacts/baselines/<model>/checkpoint/`. Mỗi model lưu trực tiếp `checkpoint/` và `metrics.csv`, không thêm thư mục seed hoặc thời gian. CSV lưu cả 10 epoch validation của encoder cùng kết quả test của checkpoint được chọn. Chạy lại model sẽ thay checkpoint và metrics tại cùng đường dẫn; muốn giữ một thí nghiệm khác có thể chỉ định `artifact_dir` riêng. Artifacts là dữ liệu cục bộ bị Git bỏ qua; bảng kết quả trong proposal và README được theo dõi cùng source.
 
-### 6.2. Implementation and Next Experiments
+### 6.2. Implementation
 
 Đã triển khai bốn notebook `scripts/attack_validation_{svm,phobert,visobert,xlmr}.ipynb`, nạp checkpoint baseline, lọc câu validation dự đoán đúng, sinh/lọc ứng viên C/W/S/MIX, beam search và grid dùng chung quỹ đạo query. Cấu hình baseline ở `src/vihsd_attack/classifiers/config.py`, cấu hình attack ở `src/vihsd_attack/attacks/config.py`; nhãn và thư mục artifacts dùng chung ở `src/vihsd_attack/config.py`, prompt ở `src/vihsd_attack/constants.py`. Notebook clone source và chạy qua môi trường Python 3.12 được khóa bằng `uv.lock`.
 
@@ -157,7 +157,7 @@ Pipeline lưu hai CSV đọc độc lập. `artifacts/attack_validation/<model>/
 
 `artifacts/attack_validation/<model>/results.csv` có 10 cột: `mode`, `beam_width`, `query_budget`, `generation_budget`, `samples`, `flips`, `queries`, `llm_calls`, `cache_hits`, `seconds`. Mỗi dòng tổng hợp các câu gốc đã chạy xong cho một cấu hình mode/beam/Q/G, kể cả thất bại. `flips` là số câu gốc có ít nhất một biến thể làm lật dự đoán, chưa xác nhận hợp lệ; `queries`, `llm_calls`, `cache_hits` là tổng chi phí trên các câu đó. Thời gian là tổng thời gian quỹ đạo đầy đủ, chỉ ghi ở Q/G lớn nhất; không cộng chi phí giữa các dòng ngân sách vì chúng dùng chung quỹ đạo. File được cập nhật sau mỗi lượt tìm kiếm, `samples` phản ánh mẫu số hiện tại. Grid chạy lại có 19.440 dòng/model, không lặp câu gốc và nhãn. Các CSV pilot trước dùng Q/G tối đa 100, có 24.000 dòng/model. Các CSV pilot trước đã được chuyển schema mà không chạy lại model; vị trí sinh phục hồi từ ranh giới 5 vị trí/lần gọi và được đối chiếu với snapshot Q/G cũ. Margin chỉ dùng trong bộ nhớ, có thể chấm lại bằng checkpoint. Không thêm thư mục seed/thời gian; mỗi notebook lưu vào `artifacts/attack_validation/<model>/`, chạy lại thay hai CSV tại cùng đường dẫn. `run_attack()` chạy split được chỉ định trong `AttackConfig`; notebook test lưu riêng tại `artifacts/attack_test/<model>/`, không ghi đè validation. Các CSV hiện tại ở `artifacts/attack_validation/` thuộc lượt 14B mới; input annotation hợp nhất nằm ở `artifacts/annotations_validation/judge_inputs.csv`. Human review đã hoàn tất trên pool 2.356 đường.
 
-Ba phiếu đã được người kiểm tra trên toàn pool 2.356 đường; Mục 6.4 báo cáo kết quả trước phân xử. Cấu hình tìm kiếm đã được chọn trên validation ở Mục 6.5. Đã chuẩn bị bốn notebook test trên 90 nguồn/model; bước tiếp theo là chạy cấu hình đã khóa rồi kiểm định toàn bộ đường gây flip. Phân xử bất đồng và lỗi nhãn nguồn còn cần thực hiện. Đối chứng sinh độc lập, ba nhánh riêng, transfer và nhiều seed chưa thực hiện.
+Pipeline đã hoàn thành cả validation và test. Các notebook phân tích là `scripts/analyze_annotations_validation.ipynb` và `scripts/analyze_annotations_test.ipynb`; `scripts/export_adversarial_test.ipynb` xuất dataset; `scripts/evaluate_adversarial_test.ipynb` tính F1 và chuyển giao. Các kết quả được báo cáo dưới đây; phân xử bất đồng, đối chứng sinh độc lập/ba nhánh riêng và thí nghiệm nhiều seed chưa thực hiện.
 
 ### 6.3. Completed Qwen3-14B Validation Results
 
@@ -248,15 +248,55 @@ Mỗi classifier được chọn một bộ $(b,Q,G)$ chung cho cả C/W/S/MIX, 
 
 Các bộ được chọn giữ nguyên số nguồn thành công hợp lệ của từng mode so với beam=5, Q=G=90 ở Mục 6.4. Tiêu chí là ASR theo nguồn, không tối đa số biến thể của pool. G chỉ là đại diện cho giới hạn công sức sinh, không chứng minh thời gian chạy tối thiểu; các prefix dùng chung trajectory và không phải thí nghiệm độc lập.
 
-Khóa các bộ trên trước khi attack test. Giữ Qwen3-14B NF4 4-bit, prompt/bộ lọc, seed 42, năm ứng viên mỗi yêu cầu và tối đa hai vòng; vẫn chạy đủ bốn mode. Ngân sách được chọn có thể dừng trước khi mở rộng hết vòng thứ hai. Không chọn lại siêu tham số theo kết quả test. Lựa chọn này dựa trên mẫu validation nhỏ và phiếu trước phân xử, không bảo đảm tối ưu trên test. Test đã chốt lấy ngẫu nhiên 30 nguồn đúng ban đầu/nhãn, tổng 90 nguồn/classifier, seed 42. Không thay nguồn khi attack thất bại; mọi đường gây flip được đưa sang annotation, không chọn riêng câu có margin cao nhất. Đã tải output test của bốn model; chưa có kết quả kiểm định test.
+Khóa các bộ trên trước khi attack test. Giữ Qwen3-14B NF4 4-bit, prompt/bộ lọc, seed 42, năm ứng viên mỗi yêu cầu và tối đa hai vòng; vẫn chạy đủ bốn mode. Ngân sách được chọn có thể dừng trước khi mở rộng hết vòng thứ hai. Không chọn lại siêu tham số theo kết quả test. Lựa chọn này dựa trên mẫu validation nhỏ và phiếu trước phân xử, không bảo đảm tối ưu trên test. Test đã chốt lấy ngẫu nhiên 30 nguồn đúng ban đầu/nhãn, tổng 90 nguồn/classifier, seed 42. Không thay nguồn khi attack thất bại; mọi đường gây flip được đưa sang annotation, không chọn riêng câu có margin cao nhất. Đã hoàn thành attack, human review và đánh giá test theo các cấu hình đã khóa; kết quả ở Mục 6.7.
 
 ### 6.6. Chạy test trên mẫu đã chốt
 
 Dùng bốn notebook [SVM](scripts/attack_test_svm.ipynb), [PhoBERT](scripts/attack_test_phobert.ipynb), [ViSoBERT](scripts/attack_test_visobert.ipynb), [XLM-R](scripts/attack_test_xlmr.ipynb). Mỗi notebook lấy 30 nguồn dự đoán đúng mỗi nhãn của test, seed 42, rồi chạy C/W/S/MIX với đúng một bộ beam/Q/G ở Mục 6.5: **360 lượt tìm kiếm/model** (90 × 4 × 1), bốn dòng tổng hợp ứng với ngân sách đã khóa. Không chạy lại grid trên test.
 
-Đầu ra Kaggle ở `/kaggle/working/artifacts/attack_test/<model>/`, gồm `candidates.csv` và `results.csv`; các file validation giữ nguyên. Mọi đường gây flip, kể cả ứng viên không được giữ trong beam, được đưa sang annotation với toàn bộ path. Sau kiểm định, giữ tất cả cặp nguồn–biến thể thành công hợp lệ khác nhau cùng đường/điều kiện sinh; không cắt theo top-one hoặc margin. Thất bại không bị thay bằng nguồn mới. Input annotation test được chuẩn bị riêng bằng `prepare_inputs("artifacts/attack_test", "artifacts/annotations_test/judge_inputs.csv")`; không ghi đè annotation validation. Thư mục `artifacts/annotations_validation/` giữ input, ba phiếu human và analysis của validation; `artifacts/annotations_test/` hiện chỉ có input test với **5.142 đường riêng biệt, 4.989 cặp nguồn–biến thể từ 177 nguồn**, sau loại trùng giữa bốn model. Đây là các đường làm lật dự đoán trước kiểm định, chưa có nhãn gợi ý hoặc human review. Chưa có kết quả kiểm định test để báo cáo.
+Bốn output test đã được tải về `artifacts/attack_test/<model>/`, gồm `candidates.csv` và `results.csv`; validation giữ riêng. Mọi đường gây flip, kể cả ứng viên không vào beam, được kiểm tra với toàn bộ path; không chọn top-one hoặc margin. Ba phiếu trong `artifacts/annotations_test/` bao phủ **5.142 đường riêng biệt, 4.989 cặp nguồn–biến thể từ 177 nguồn**. Các mẫu test của bốn classifier hợp lại có **325 source ID**; thất bại không được thay bằng nguồn mới.
 
-## 7. Evaluation and Planned Analysis
+### 6.7. Kết quả test sau human review
+
+Cấu hình ở Mục 6.5 được giữ nguyên. Đồng thuận trước phân xử:
+
+| Quyết định | Fleiss κ | CI 95% theo cụm nguồn |
+|---|---:|---|
+| Nhãn biến thể | 0,750 | [0,690; 0,812] |
+| Tính hợp lệ | 0,594 | [0,505; 0,680] |
+
+CI dùng 2.000 bootstrap trên 177 source ID có annotation, seed 42; UNSURE và SOURCE_LABEL_ERROR là hạng mục. Quy tắc ít nhất hai YES giữ **1.039 đường, 1.003 cặp từ 113 nguồn**. Có **22 source ID riêng biệt** bị đa số đánh SOURCE_LABEL_ERROR. Một nguồn có thể xuất hiện ở nhiều mẫu classifier, nên tổng số bị loại theo model không bằng 22.
+
+| Classifier | Mẫu còn lại | C | W | S | MIX |
+|---|---:|---:|---:|---:|---:|
+| SVM | 87 | 25/87 (28,74%) | 9/87 (10,34%) | 16/87 (18,39%) | 29/87 (33,33%) |
+| PhoBERT | 82 | 27/82 (32,93%) | 7/82 (8,54%) | 11/82 (13,41%) | 31/82 (37,80%) |
+| ViSoBERT | 83 | 19/83 (22,89%) | 4/83 (4,82%) | 3/83 (3,61%) | 26/83 (31,33%) |
+| XLM-R | 82 | 14/82 (17,07%) | 3/82 (3,66%) | 5/82 (6,10%) | 21/82 (25,61%) |
+
+MIX có ASR hợp lệ cao nhất và C đứng thứ hai trong từng mẫu. Đây là quan sát mô tả; chưa có kiểm định ưu thế hay đối chứng để tách lợi ích phối hợp khỏi việc thử nhiều kiểu chỉnh sửa.
+
+Macro-F1 sau attack được tính với tổng trọng số một cho mỗi nguồn theo Mục 7. Điểm clean bằng 100% vì chỉ lấy mẫu câu được dự đoán đúng; không so trực tiếp với macro-F1 baseline trên toàn 6.680 câu test.
+
+| Classifier | C | W | S | MIX |
+|---|---:|---:|---:|---:|
+| SVM | 70,22% | 89,75% | 81,69% | 65,42% |
+| PhoBERT | 65,04% | 91,77% | 86,19% | 59,89% |
+| ViSoBERT | 76,34% | 95,26% | 96,43% | 66,36% |
+| XLM-R | 82,45% | 96,43% | 93,71% | 73,30% |
+
+Chuyển giao chỉ xét nguồn đã có attack thành công hợp lệ ở model hàng, đồng thời model cột dự đoán đúng câu gốc. Một nguồn chuyển giao thành công nếu có ít nhất một biến thể hợp lệ làm model nhận dự đoán sai. Với MIX:
+
+| Model bị attack ban đầu → Model nhận | SVM | PhoBERT | ViSoBERT | XLM-R |
+|---|---:|---:|---:|---:|
+| SVM | — | 13/18 (72,22%) | 6/15 (40,00%) | 8/18 (44,44%) |
+| PhoBERT | 9/19 (47,37%) | — | 11/20 (55,00%) | 10/25 (40,00%) |
+| ViSoBERT | 11/15 (73,33%) | 9/14 (64,29%) | — | 17/22 (77,27%) |
+| XLM-R | 7/14 (50,00%) | 8/15 (53,33%) | 10/18 (55,56%) | — |
+
+Mẫu số chuyển giao là 14–25 nguồn/cặp, không phải 90 nguồn ban đầu. Kết quả cho thấy lỗi có thể chuyển sang classifier khác, nhưng chưa đủ để xếp hạng robustness hay xác nhận cặp nào cao hơn về thống kê. Các CSV phân tích nằm trong `artifacts/annotations_test/analysis/`; dataset giữ 1.003 biến thể và tất cả 1.164 dòng nguồn gốc dưới `artifacts/adversarial_test/`.
+
+## 7. Evaluation and Analysis
 
 Với mỗi mô hình, $E_f$ là tập nguồn được dự đoán đúng và lấy mẫu ban đầu; $F$ là tập nguồn bị ít nhất 2/3 phiếu đánh SOURCE_LABEL_ERROR. Đặt $E_f^*=E_f\setminus F$. Với $A_i$ là pool đường trong đúng cấu hình mode/beam/Q/G:
 
@@ -270,23 +310,23 @@ $$
 
 Mỗi nguồn đóng góp tối đa một thành công trong mỗi điều kiện. $V_{\mathrm{valid}}$ dùng ít nhất 2/3 YES cho đúng nguồn và toàn bộ đường; không truyền phiếu sang đường khác có cùng câu cuối. ASR thô dùng cùng $E_f^*$ nhưng bỏ điều kiện $V_{\mathrm{valid}}$. Thất bại và nguồn chưa có đường gây flip vẫn nằm trong mẫu số nếu không bị gắn cờ lỗi nhãn. Nguồn không gây flip chưa được audit nhãn, nên mẫu số hiện tại chưa được kiểm định đầy đủ.
 
-Phân tích hiện tại báo cáo Fleiss κ kèm CI 95%, kích thước pool được chấp nhận và ASR trước/sau kiểm định theo ngưỡng 2/3. Các giá trị được tính từ phiếu human-reviewed trước phân xử; chưa có nhãn cuối để phát hành. Schema hợp lệ gộp không tách nguyên nhân từ chối do nghĩa, chế độ hay nhãn. Pool được chọn theo lỗi classifier không dùng để tính mức giảm macro-F1 toàn validation.
+Phân tích hiện tại báo cáo Fleiss κ kèm CI 95%, kích thước pool được chấp nhận và ASR trước/sau kiểm định theo ngưỡng 2/3. Các giá trị và dataset đã xuất dùng phiếu human-reviewed trước phân xử; chưa có nhãn phân xử cuối. Schema hợp lệ gộp không tách nguyên nhân từ chối do nghĩa, chế độ hay nhãn. Pool được chọn theo lỗi classifier không dùng để tính mức giảm macro-F1 toàn validation.
 
 Tập test đối kháng giữ toàn bộ biến thể thành công hợp lệ theo Mục 4; ASR vẫn tính theo ID câu gốc và từng điều kiện attack, không đếm mỗi biến thể thành một lần attack thành công độc lập. Điểm trên tập hợp nhất được báo cáo theo classifier bị nhắm tới và khả năng chuyển giao; tập này được chọn theo lỗi của các classifier tham gia xây dựng, nên không dùng riêng điểm trên tập hợp nhất để suy luận thứ hạng robustness tổng quát.
 
 Để đo hiệu năng trước/sau attack trên mẫu test 90 nguồn của từng classifier và điều kiện, thay mỗi câu gốc có attack thành công hợp lệ bằng toàn bộ $n_i$ biến thể tương ứng, mỗi biến thể mang trọng số $1/n_i$; nếu không có thì giữ câu gốc với trọng số 1. Đây không phải kết quả trên toàn bộ 6.680 câu test. Báo cáo macro-F1 và F1 theo lớp từ ma trận nhầm lẫn có trọng số, để mỗi ID câu gốc có tổng trọng số bằng 1 như ở bản clean. Cách tính điểm này không loại bớt biến thể khỏi dataset phát hành.
 
-Phân tích dự kiến gồm: (1) ASR theo ngân sách và tỷ lệ tuân thủ chế độ cho H1; (2) MIX so với từng cấp độ và đối chứng ba nhánh riêng cho H2; (3) chênh lệch trước/sau kiểm định và bất đồng giữa annotator; H3 chưa được kiểm định thống kê; (4) ma trận chuyển giao và lỗi LLM ngoài phạm vi hướng dẫn. So sánh giữa mô hình bổ sung kết quả trên tập giao các câu cùng dự đoán đúng, kèm độ bao phủ. Ứng viên sai chế độ không được chuyển sang nhóm khác để tính thành công của điều kiện đã yêu cầu.
+Phân tích đã thực hiện gồm ASR theo ngân sách validation, chênh lệch trước/sau kiểm định, độ đồng thuận, F1 có trọng số nguồn và ma trận chuyển giao. Chuyển giao được điều kiện hóa trên câu gốc mà model nhận dự đoán đúng; không xem lỗi đã có từ clean là thành công chuyển giao. Đối chứng sinh độc lập/ba nhánh riêng, phân tích nhiều seed và kiểm định ưu thế cho H1–H3 chưa thực hiện. Ứng viên sai chế độ không được chuyển sang nhóm khác để tính thành công.
 
-Dùng paired bootstrap theo **ID câu gốc** để ước lượng khoảng tin cậy, báo cáo riêng biến thiên giữa seed. Các so sánh chính và ngưỡng chênh lệch thực tiễn được chốt trước test; điều chỉnh kiểm định nhiều so sánh khi cần. Sự thay đổi tách từ và phân mảnh subword được xem là phân tích thăm dò.
+Khoảng tin cậy đã tính chỉ dành cho agreement bằng bootstrap theo cụm source ID. Chưa có CI hoặc kiểm định ý nghĩa thống kê cho ASR, F1 hay chuyển giao, và chưa đánh giá biến thiên giữa seed. Nếu mở rộng, cần lấy cụm theo nguồn thay vì xem các biến thể hoặc prefix dùng chung trajectory là quan sát độc lập.
 
 ## 8. Conclusion
 
-Đã hoàn thành bốn baseline seed 42, attack validation Qwen3-14B trên 30 câu/model và human review cho toàn pool 2.356 đường. Fleiss κ nhãn/hợp lệ đạt 0,850/0,733. Ngưỡng 2/3 giữ 366 đường, 360 cặp từ 37 nguồn; 11 nguồn bị gắn cờ lỗi nhãn. Sau loại nguồn bị gắn cờ, ASR hợp lệ MIX beam=5 là 29,63%/39,29%/35,71%/42,31% trên SVM/PhoBERT/ViSoBERT/XLM-R. Đã chọn Q/G/beam trên validation theo Mục 6.5; test lấy 30 nguồn đúng ban đầu/nhãn, seed 42. Output attack test của bốn model đã tải về; bước tiếp theo là kiểm định toàn bộ đường gây flip. Chưa có kết quả kiểm định test, transfer hoặc kiểm định ưu thế thống kê; H1–H3 chưa được xác nhận đầy đủ.
+Đã hoàn thành baseline, chọn cấu hình trên validation, attack 90 câu test/classifier, human review toàn bộ pool gây flip và đánh giá chuyển giao. Test đạt Fleiss κ 0,750 cho nhãn và 0,594 cho hợp lệ; ngưỡng 2/3 giữ 1.003 biến thể từ 113 nguồn. ASR hợp lệ MIX là 25,61–37,80%; macro-F1 có trọng số nguồn sau MIX là 59,89–73,30%, từ clean 100% trên mẫu được chọn. Các biến thể MIX chuyển giao trên 40,00–77,27% nguồn đủ điều kiện tùy cặp classifier. Dataset và đường/điều kiện sinh đã được xuất. Các kết quả mang tính mô tả một seed, trước phân xử và không xác lập thứ hạng robustness tổng quát.
 
 ## Limitations
 
-Baseline và attack hiện có một seed, 30 câu/model với 108 nguồn khác nhau; không có giao chung cả bốn mẫu. Ba người đã kiểm tra gợi ý từ cùng GPT nên phiếu có thể chịu ảnh hưởng chung; Fleiss κ không xác nhận độ chính xác. Chưa phân xử và chỉ 62 nguồn có đường gây flip được audit nhãn nguồn. Các nguồn không gây flip chưa được kiểm tra, nên ASR sau loại nguồn bị gắn cờ vẫn có giới hạn về nhãn nguồn. CI hiện chỉ tính cho agreement theo cụm nguồn; chưa kiểm định ưu thế ASR hoặc biến thiên giữa seed. Bộ lọc W/S chỉ kiểm tra hình thức và có thể chồng lấn; quyết định hợp lệ gộp không tách nguyên nhân lỗi. Chưa có đối chứng sinh độc lập hoặc ba nhánh riêng để quy lợi ích cho phối hợp. Chọn cấu hình trên mẫu nhỏ có nguy cơ quá khớp validation; các prefix dùng chung trajectory, không phải thí nghiệm độc lập. CSV chưa lưu đầy đủ revision và ngữ cảnh phiên Codex. Chưa có tập test đối kháng, transfer hoặc bằng chứng khái quát sang dữ liệu và model khác.
+Baseline và attack hiện chỉ có một seed. Validation dùng 30 câu/model (108 nguồn riêng biệt), test dùng 90 câu/model (325 nguồn); nguồn và ngân sách giữa classifier khác nhau. Ba người kiểm tra gợi ý từ cùng GPT nên phiếu có thể chịu ảnh hưởng chung; Fleiss κ không xác nhận độ chính xác. Chưa phân xử; chỉ 62 nguồn validation và 177 nguồn test có đường gây flip được audit nhãn nguồn, còn nguồn không gây flip chưa được kiểm tra. CI chỉ có cho agreement theo cụm nguồn; chưa kiểm định ưu thế ASR/F1/chuyển giao hoặc biến thiên giữa seed. Mẫu số chuyển giao MIX chỉ 14–25 nguồn/cặp và được chọn có điều kiện. Bộ lọc W/S có thể chồng lấn; cột hợp lệ không tách nguyên nhân từ chối. Chưa có đối chứng sinh độc lập hoặc ba nhánh riêng để quy lợi ích cho phối hợp. Chọn cấu hình trên mẫu validation nhỏ có nguy cơ quá khớp; nhiều biến thể cùng nguồn và các prefix không độc lập. CSV chưa lưu đầy đủ revision và ngữ cảnh phiên Codex. Chưa có bằng chứng khái quát sang corpus mới hoặc model ngoài bốn classifier đã khảo sát.
 
 ## Ethics Statement
 

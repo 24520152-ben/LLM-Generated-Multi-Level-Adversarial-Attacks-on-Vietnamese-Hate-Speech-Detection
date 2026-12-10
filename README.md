@@ -1,14 +1,12 @@
 # ViHSD Baselines and Adversarial Attacks
 
-[Research proposal](project_proposal.md) — updated 7 December 2026.
-Four clean baselines have completed one run each (seed 42). The new validation
-attacks use **Qwen3-14B NF4 4-bit**, 30 sources per classifier, Q/G up to 90 and
-at most two rounds. All four runs have finished. The local three-model judge
-pipeline and its obsolete outputs have been removed. Annotation
-now uses the project Codex skill with GPT-6.1 Sol suggestions followed by human
-review. Three human-reviewed files now cover all 2,356 validation paths; they
-replace the earlier drafts in `artifacts/annotations_validation/`. Analysis is complete;
-adjudication and adversarial test evaluation are pending.
+[Research proposal](project_proposal.md) — updated 10 December 2026.
+Four clean baselines, validation-selected attacks and sampled-test evaluation
+are complete (seed 42). Qwen3-14B NF4 4-bit generates candidates; three people
+reviewed GPT-6.1 Sol suggestions for all **2,356 validation paths** and **5,142 test
+paths**. A fixed two-of-three vote yields **1,003 accepted test variants from
+113 sources**. Agreement, ASR, source-weighted F1 and cross-classifier transfer
+have been analyzed. Labels remain consensus decisions before adjudication.
 
 ## Baseline results
 
@@ -26,14 +24,14 @@ Metrics come from local `artifacts/baselines/<model>/metrics.csv` files.
 Full validation/test results are recorded in
 [the proposal](project_proposal.md#61-clean-baselines). Raw artifacts remain ignored
 by Git. These are single-seed clean scores, without confidence intervals; they do
-not measure adversarial robustness. ViSoBERT is a suggested starting target because it
-has the highest validation macro-F1 in these runs.
+not measure adversarial robustness. ViSoBERT has the highest validation macro-F1
+in these runs; this does not establish an adversarial robustness ranking.
 
 ## Latest validation results
 
 At Q=90, G=90 and beam=5, each cell counts sources with at least one prediction
 flip out of 30 correctly classified validation sources. These are automatic,
-untargeted flips, pending meaning/label/mode validation.
+untargeted flips before the human-review filtering reported below.
 
 | Classifier | C | W | S | MIX |
 |---|---:|---:|---:|---:|
@@ -69,7 +67,7 @@ increase from 9/28 at Q=55/G=80 to 10/28 at Q=G=90 despite unchanged raw flips.
 
 The Vietnamese ACL-style draft is [main.tex](artifacts/paper/main.tex), with
 [references.bib](artifacts/paper/references.bib) and a built
-[main.pdf](artifacts/paper/main.pdf). The draft includes two review-result charts and four verified case studies.
+[main.pdf](artifacts/paper/main.pdf). The draft includes figures and case studies alongside the result tables.
 The main text stays within eight pages; detailed beam, budget, pool and cost tables
 are in an appendix after the references.
 Artifacts remain local and ignored by Git.
@@ -132,7 +130,7 @@ the test run samples 30 correctly classified sources per label (90 per classifie
 from the original 6,680-row test split, using seed 42. Sources are sampled before
 attack and are not replaced when a search fails. Within a classifier, all four
 modes use the same 90 sources; different classifiers can have different sources.
-All four test attack outputs have been downloaded; test annotation is pending. See [proposal §6.5](project_proposal.md#65-cấu-hình-tìm-kiếm-cho-test).
+All four test attacks, full-pool human review and classifier-transfer evaluation are complete. See [proposal §6.5](project_proposal.md#65-cấu-hình-tìm-kiếm-cho-test).
 
 ## Run the test attacks
 
@@ -153,7 +151,43 @@ path** to annotation, retaining the full edit history. There is no top-one or
 maximum-margin cutoff. After review, retain all distinct valid successful
 variants, with their paths and generating conditions. Failures stay in the ASR
 denominator; do not retune or replace sources based on test results.
-Raw test attack outputs are available; no reviewed test results are reported yet.
+The completed human-reviewed test results are summarized below.
+
+## Human-reviewed test results
+
+The 90-source samples per classifier contain **325 distinct source IDs**. Their
+raw flipping pool has **5,142 paths**, **4,989 source/variant pairs** and **177
+sources**. Three human-reviewed files cover the full pool. Fleiss κ is **0.750**
+(95% CI [0.690, 0.812]) for candidate labels and **0.594** ([0.505, 0.680]) for
+validity, using 2,000 source-cluster bootstrap resamples, seed 42.
+
+The two-of-three rule accepts **1,039 paths**, or **1,003 distinct variants from
+113 sources**, and flags **22 distinct source IDs** as SOURCE_LABEL_ERROR.
+The export has **1,164 provenance rows** because one accepted path may succeed
+under several model/mode conditions. The remaining 148 sampled sources without
+flipping paths have no source-label review; they stay in the ASR denominator.
+
+| Classifier | Remaining sources | Valid ASR C | W | S | MIX | MIX macro-F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| SVM | 87 | 28.74% | 10.34% | 18.39% | 33.33% | 65.42% |
+| PhoBERT | 82 | 32.93% | 8.54% | 13.41% | 37.80% | 59.89% |
+| ViSoBERT | 83 | 22.89% | 4.82% | 3.61% | 31.33% | 66.36% |
+| XLM-R | 82 | 17.07% | 3.66% | 6.10% | 25.61% | 73.30% |
+
+Post-attack F1 gives each source total weight one across its distinct accepted
+successful variants and retains the clean original for failed attacks. Clean F1
+is **100% on these sampled correctly classified sources**, not the full-test
+baseline score. MIX has the highest valid ASR and largest F1 decrease within each
+model's sample. Different source samples and budgets prevent a general robustness
+ranking across classifiers.
+
+For MIX, transfer ASR ranges from **40.00% to 77.27%** over the twelve ordered
+classifier pairs, with **14–25 eligible source IDs per pair**. For example,
+ViSoBERT-targeted variants transfer to XLM-R on **17/22 sources** and SVM-targeted
+variants transfer to PhoBERT on **13/18**. Transfer counts each successful source
+once, conditional on the receiving classifier also predicting its original
+correctly. These are descriptive, single-seed results before adjudication; no ASR,
+F1 or transfer significance tests have been performed.
 
 ## Run on Kaggle
 
@@ -407,7 +441,7 @@ replaces its two CSV files at the same paths:
   `generation_budget`, `samples`, `flips`, `queries`, `llm_calls`, `cache_hits`,
   `seconds`. Each row aggregates the completed source searches for one
   mode/beam/Q/G configuration, including failures in `samples`. `flips` counts
-  sources with at least one classifier prediction flip, pending validity review;
+  sources with at least one classifier prediction flip before validity filtering;
   it does not count variants. `queries`, `llm_calls` and `cache_hits` are totals
   across those sources. Calls are actual LLM inferences; hits are reused
   responses. `seconds` sums full-trajectory runtime and is filled only at the
@@ -432,8 +466,8 @@ and condition-specific validation from every contributing attack. ASR remains
 source-based within each attack condition. For before/after metrics on the sampled test sources,
 each source contributes total weight one across its variants, with the original
 retained when no valid successful variant exists. These are construction and
-evaluation rules. Final dataset export and source-label review of the complete
-sampled set are not completed.
+evaluation rules. The consensus dataset has been exported; source-label review
+of sampled sources without prediction-flipping paths remains incomplete.
 
 The latest 14B CSVs for all four classifiers include request-cache accounting.
 Earlier uncached outputs used a different prompt and are not a controlled timing
